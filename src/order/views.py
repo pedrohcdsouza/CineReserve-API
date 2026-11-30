@@ -121,3 +121,17 @@ class MyTicketsView(generics.ListAPIView):
             "tickers__showtime__movie", "tickers__showtime__theater", "tickers__seat"
         )
         return qs
+
+
+class OrderCancelView(APIView):
+    """DELETE /api/order/<id>/ - cancels an order and frees its seats."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=None, responses={204: None, 404: None})
+    def delete(self, request, pk, *args, **kwargs):
+        order = generics.get_object_or_404(Order, pk=pk, created_by=request.user)
+        with transaction.atomic():
+            Ticker.objects.filter(orders=order).delete()
+            order.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

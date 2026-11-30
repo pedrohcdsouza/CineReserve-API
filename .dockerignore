@@ -2,7 +2,12 @@
 .github
 .env
 docs
+deploy
+frontend
+e2e
+**/node_modules
 **/__pycache__
 **/*.pyc
 src/celerybeat-schedule*
-docker-compose.yml
+src/staticfiles
+docker-compose*.yml

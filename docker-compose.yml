@@ -1,85 +1,127 @@
-version: "3.8"
+# CineReserve - ambiente local "como em produção"
+#   docker compose up -d --build                 -> frontend (nginx) + backend + db + redis + celery
+#   docker compose --profile monitoring up -d    -> + flower
+#   docker compose --profile e2e run --rm e2e    -> teste ponta a ponta (Playwright)
+name: cinereserve
+
+x-backend-image: &backend-image
+  image: ${DOCKERHUB_USER:-pedrohcdsouza}/cinereserve-api:${IMAGE_TAG:-v1.0.0}
+  env_file: .env
+  restart: unless-stopped
 
 services:
-  db:
-    image: postgres:15-alpine
-    container_name: db
+  # ---------- Proxy reverso + frontend (único serviço exposto) ----------
+  frontend:
+    build: ./frontend
+    image: ${DOCKERHUB_USER:-pedrohcdsouza}/cinereserve-frontend:${IMAGE_TAG:-v1.0.0}
     environment:
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: ${DB_NAME}
+      BACKEND_HOST: backend:8000
     ports:
-      - "${DB_PORT}:5432"
-    volumes:
-      - db_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "${DB_USER}", "-d", "${DB_NAME}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [edge]
+    restart: unless-stopped
 
-  redis:
-    image: redis:7-alpine
-    container_name: redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-
+  # ---------- API Django (gunicorn) ----------
   backend:
+    <<: *backend-image
     build: .
-    container_name: backend
-    command: >
-      sh -c "poetry run python src/manage.py migrate &&
-             poetry run python src/manage.py runserver 0.0.0.0:8000"
-    volumes:
-      - .:/app
-    ports:
-      - "8000:8000"
-    env_file:
-      - .env
+    environment:
+      RUN_MIGRATIONS: "true"
     depends_on:
       db:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
+    networks: [edge, internal]
 
   celery_worker:
-    build: .
-    container_name: celery_worker
-    command: sh -c "cd src && poetry run celery -A core worker -l info"
-    volumes:
-      - .:/app
-    env_file:
-      - .env
+    <<: *backend-image
+    command: sh -c "cd src && celery -A core worker -l info"
+    environment:
+      RUN_MIGRATIONS: "false"
+    healthcheck:
+      disable: true
     depends_on:
-      - backend
-      - redis
+      backend:
+        condition: service_healthy
+    networks: [internal]
 
   celery_beat:
-    build: .
-    container_name: celery_beat
-    command: sh -c "cd src && poetry run celery -A core beat -l info"
-    volumes:
-      - .:/app
-    env_file:
-      - .env
+    <<: *backend-image
+    command: sh -c "cd src && celery -A core beat -l info --schedule /tmp/celerybeat-schedule"
+    environment:
+      RUN_MIGRATIONS: "false"
+    healthcheck:
+      disable: true
     depends_on:
-      - backend
-      - redis
+      backend:
+        condition: service_healthy
+    networks: [internal]
 
   flower:
-    build: .
-    container_name: celery_flower
-    command: sh -c "cd src && poetry run celery -A core flower --port=5555"
+    <<: *backend-image
+    command: sh -c "cd src && celery -A core flower --port=5555"
+    profiles: [monitoring]
+    environment:
+      RUN_MIGRATIONS: "false"
+    healthcheck:
+      disable: true
     ports:
       - "5555:5555"
-    env_file:
-      - .env
+    depends_on: [redis]
+    networks: [edge, internal]
+
+  # ---------- Dados (rede interna, sem portas publicadas) ----------
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [internal]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [internal]
+    restart: unless-stopped
+
+  # ---------- Teste ponta a ponta (frontend -> proxy -> backend -> db/redis) ----------
+  e2e:
+    profiles: [e2e]
+    build: ./e2e
+    environment:
+      BASE_URL: http://frontend
+      CI: "true"
+    volumes:
+      - ./e2e/playwright-report:/e2e/playwright-report
     depends_on:
-      - celery_worker
-      - redis
+      frontend:
+        condition: service_healthy
+    networks: [edge]
 
 volumes:
-  db_data:
+  db_data:      # volume nomeado: persistência do PostgreSQL
   redis_data:
+
+networks:
+  edge:         # frontend/proxy <-> backend
+  internal:     # backend <-> db/redis/celery (sem acesso externo)
+    internal: true

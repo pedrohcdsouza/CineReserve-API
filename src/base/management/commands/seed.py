@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand
 from django.contrib.auth.models import User
 from django.utils import timezone
 from datetime import timedelta
+import os
 import random
 
 from movie.models import Movie, Genre
@@ -16,11 +17,11 @@ class Command(BaseCommand):
         self.stdout.write("Seeding data...")
 
         # 1. Create a superuser and a normal user
+        # In production set ADMIN_PASSWORD (App Service setting / .env) instead of the default
+        admin_password = os.environ.get("ADMIN_PASSWORD", "admin123")
         if not User.objects.filter(username="admin").exists():
-            User.objects.create_superuser("admin", "admin@cinereserve.com", "admin123")
-            self.stdout.write(
-                self.style.SUCCESS("Created superuser 'admin' with password 'admin123'")
-            )
+            User.objects.create_superuser("admin", "admin@cinereserve.com", admin_password)
+            self.stdout.write(self.style.SUCCESS("Created superuser 'admin'"))
 
         user, _ = User.objects.get_or_create(
             username="john_doe", email="john@example.com"

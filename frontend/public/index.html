@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CineReserve</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">🍿 <strong>CineReserve</strong></div>
+    <div id="api-status" class="status status--loading" data-testid="api-status" title="Saúde da API">
+      verificando API…
+    </div>
+    <div class="auth">
+      <span id="user-label" class="muted" hidden></span>
+      <button id="logout-btn" class="btn btn--ghost" hidden>Sair</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card" id="auth-card">
+      <h2>Entrar</h2>
+      <form id="login-form" class="form" data-testid="login-form">
+        <input name="username" placeholder="Usuário" autocomplete="username" required>
+        <input name="password" type="password" placeholder="Senha" autocomplete="current-password" required>
+        <button class="btn" type="submit">Entrar</button>
+      </form>
+      <details>
+        <summary>Não tem conta? Cadastre-se</summary>
+        <form id="register-form" class="form" data-testid="register-form">
+          <input name="username" placeholder="Usuário" required>
+          <input name="email" type="email" placeholder="E-mail" required>
+          <input name="password" type="password" placeholder="Senha (mín. 8)" minlength="8" required>
+          <button class="btn" type="submit">Cadastrar</button>
+        </form>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>Sessões em cartaz</h2>
+      <ul id="showtimes" class="list" data-testid="showtimes"><li class="muted">Carregando…</li></ul>
+    </section>
+
+    <section class="card card--wide" id="seats-card" hidden>
+      <h2 id="seats-title">Assentos</h2>
+      <div class="screen">TELA</div>
+      <div id="seats" class="seats" data-testid="seats"></div>
+      <div class="legend">
+        <span><i class="seat seat--available"></i> Livre</span>
+        <span><i class="seat seat--selected"></i> Selecionado</span>
+        <span><i class="seat seat--reserved"></i> Reservado</span>
+        <span><i class="seat seat--purchased"></i> Vendido</span>
+      </div>
+      <button id="buy-btn" class="btn" disabled data-testid="buy-btn">Comprar ingressos</button>
+    </section>
+
+    <section class="card card--wide" id="tickets-card" hidden>
+      <h2>Meus ingressos</h2>
+      <ul id="tickets" class="list" data-testid="tickets"></ul>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <footer class="footer muted">
+    <a href="/api/doc/" target="_blank" rel="noopener">Documentação da API (Swagger)</a>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

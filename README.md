@@ -28,87 +28,114 @@ Este projeto implementa 7 casos de uso principais solicitados na construção do
 
 ## 🛠️ Tecnologias Utilizadas
 
-- **Linguagem:** Python 3.10+
-- **Framework Web:** Django & Django REST Framework (DRF)
-- **Banco de Dados:** PostgreSQL
-- **Cache, Filas & Locks:** Redis
-- **Background Tasks:** Celery e Celery Beat
-- **Gerenciador de Pacotes:** Poetry
-- **Orquestração de Containers:** Docker & Docker Compose
-- **Outros:** Flower (para monitoramento do Celery)
+- **Backend:** Python 3.14, Django + Django REST Framework, JWT, gunicorn, whitenoise
+- **Frontend:** HTML/CSS/JS puro servido por **Nginx**, que também é o **proxy reverso** da API
+- **Banco de Dados:** PostgreSQL (volume nomeado local / Azure Database for PostgreSQL)
+- **Cache, Filas & Locks:** Redis + Celery / Celery Beat (Flower opcional)
+- **Testes:** pytest (unitários/integração) e **Playwright** (ponta a ponta)
+- **CI/CD:** GitHub Actions (CI + Docker Hub) e **Azure DevOps Release** (CD para o Azure App Service)
 
 ---
 
-## ⚙️ Como Executar o Projeto Localmente
+## 🏗️ Arquitetura
 
-A melhor e mais robusta maneira de rodar o cenário em ambiente de desenvolvimento é utilizar o Docker Compose configurado no repositório.
-
-### 📌 Pré-Requisitos
-
-- [Docker](https://docs.docker.com/engine/install/)
-- [Docker Compose](https://docs.docker.com/compose/install/)
-
-### 🚀 Subindo a aplicação com Docker
-
-1. **Clone o repositório:**
-
-   ```bash
-   git clone https://github.com/pedrohcdsouza/CineReserve-API.git
-   cd CineReserve-API
-   ```
-
-2. **Copie as variáveis de ambiente:**
-   Se certifique de ter um arquivo `.env` na raiz do projeto contendo as declarações exigidas pelo `docker-compose.yml`. Você pode criá-lo:
-
-   ```env
-   # Exemplo do arquivo .env
-   DB_USER=postgres
-   DB_PASSWORD=postgres
-   DB_NAME=cinereserve_db
-   DB_PORT=5432
-   ```
-
-3. **Construa e inicie os containers:**
-   O `docker-compose` irá inicializar o Banco de Dados, o Redis, o Backend (API), os Celery Workers, Celery Beat e o Flower de monitoramento:
-
-   ```bash
-   docker-compose up --build
-   ```
-
-   > Observação: O contêiner de `backend` já possui em seu comando padrão de inicialização a execução do `migrate` automático.
-
-4. **Popule o Banco de Dados (Seed Inicial):**
-   Com os containeres rodando, numa nova aba do terminal e crie dados fake para testes:
-   ```bash
-   docker-compose exec backend poetry run python src/manage.py seed
-   ```
-   Serão recriados filmes, cinemas, usuários e exibições.
-
-### 🌐 Serviços Disponíveis no final do processo
-
-- **API Web (Backend):** `http://localhost:8000/`
-- **Painel Celery Flower (Monitoramento de Tarefas):** `http://localhost:5555/`
-
----
-
-## 🧪 Como Rodar as Suítes de Testes
-
-Os testes são configurados para cobrir cenários normais e isolados usando mocks para dependências externas. Para executá-los em seu ambiente virtual do Poetry ou via contêiner do Docker:
-
-**Pelo Docker:**
-
-```bash
-docker-compose exec backend poetry run python src/manage.py test accounts movie showtime order
+```
+Navegador ──► frontend (Nginx :80) ──/api──► backend (Django/gunicorn :8000) ──► PostgreSQL
+                    │                                   └──────────────────────► Redis ◄── celery worker/beat
+                    └── "/" HTML/CSS/JS
 ```
 
-**Rodando fora do docker (Requer Poetry instalado):**
-Certifique-se que o Redis local e o Postgres estejam respondendo nas portas definidas nas suas variáveis de ambiente de teste.
+| Caminho | Conteúdo |
+|---------|----------|
+| `Dockerfile` | Imagem do backend (multi-stage, usuário não-root, gunicorn, HEALTHCHECK) |
+| `frontend/` | SPA + `Dockerfile` do Nginx + `nginx/default.conf.template` (proxy reverso) |
+| `docker-compose.yml` | Stack local de produção (redes isoladas, volume nomeado `db_data`, healthchecks) |
+| `e2e/` | Teste ponta a ponta Playwright (healthcheck frontend ↔ backend) |
+| `deploy/azure/` | Compose do App Service, provisionamento (`provision.sh`) e scripts do Release |
+| `docs/azure-release-pipeline.md` | Passo a passo do pipeline de Release no Azure DevOps |
+| `.env.example` | Modelo das variáveis sensíveis (copie para `.env`, que não é versionado) |
+
+---
+
+## ⚙️ Executando localmente (Docker)
+
+Pré-requisito: [Docker Desktop](https://docs.docker.com/get-docker/) com Docker Compose v2.
 
 ```bash
-poetry run python src/manage.py test
+git clone https://github.com/pedrohcdsouza/CineReserve-API.git
+cd CineReserve-API
+cp .env.example .env          # ajuste senhas/SECRET_KEY
+docker compose up -d --build  # frontend, backend, db, redis, celery
+```
+
+| Serviço | URL |
+|---------|-----|
+| Aplicação (frontend + proxy) | http://localhost:8080 |
+| Saúde da API | http://localhost:8080/api/health/ |
+| Swagger | http://localhost:8080/api/doc/ |
+| Admin Django | http://localhost:8080/admin/ (usuário `admin`, senha `ADMIN_PASSWORD`) |
+| Flower (opcional) | `docker compose --profile monitoring up -d` → http://localhost:5555 |
+
+Com `SEED_DATABASE=true` o backend cria filmes, salas e sessões de demonstração na subida
+(também dá para rodar `docker compose exec backend python src/manage.py seed`).
+
+Os dados do PostgreSQL ficam no volume nomeado `cinereserve_db_data` (persistem entre `down`/`up`;
+use `docker compose down -v` para apagar).
+
+---
+
+## 🧪 Testes
+
+**Unitários / integração (pytest):**
+
+```bash
+poetry install && poetry run pytest
+```
+
+**Ponta a ponta – healthcheck frontend ↔ backend (Playwright):**
+
+```bash
+docker compose up -d --build --wait
+docker compose --profile e2e run --rm --build e2e
+```
+
+O teste verifica: `/healthz` do Nginx, `/api/health/` (banco + Redis) via proxy, o badge
+"API online" no frontend, a listagem de sessões vinda do banco e o fluxo completo de cadastro →
+compra (POST) → cancelamento (DELETE). Para rodar contra o Azure:
+
+```bash
+cd e2e && npm install && npx playwright install chromium
+BASE_URL=https://<app>.azurewebsites.net npm run test:azure
 ```
 
 ---
+
+## 📦 Publicação das imagens (Docker Hub, tags semânticas)
+
+As imagens **nunca usam `latest`**. Ao criar uma tag `vX.Y.Z` o GitHub Actions roda os testes, o E2E e
+publica:
+
+- `<usuario>/cinereserve-api:vX.Y.Z`
+- `<usuario>/cinereserve-frontend:vX.Y.Z`
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+Secrets necessários no GitHub: `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN`.
+
+---
+
+## ☁️ Implantação no Azure App Service
+
+1. **Infra** (Azure Cloud Shell): `bash deploy/azure/provision.sh` cria Resource Group, App Service Plan
+   Linux, Web App multi-container (frontend + backend + redis) e Azure Database for PostgreSQL.
+2. **Azure DevOps**: Service Connections (Docker Hub, Azure Resource Manager, GitHub) e pipeline de
+   **Release** com artefato Docker Hub → estágio *Produção* (gera compose com a tag → *Azure Web App
+   for Containers* → smoke test).
+3. **Validação**: `https://<app>.azurewebsites.net` e `https://<app>.azurewebsites.net/api/health/`.
+
+Passo a passo completo, com os prints da entrega: [docs/azure-release-pipeline.md](docs/azure-release-pipeline.md).
 
 ## 📚 Estrutura da API / Apps Principais
 

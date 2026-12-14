@@ -16,7 +16,8 @@ test.describe("Healthcheck frontend <-> backend", () => {
     const res = await request.get("/api/health/");
     expect(res.status()).toBe(200);
     const body = await res.json();
-    expect(body).toEqual({ status: "ok", checks: { database: "ok", redis: "ok" } });
+    expect(body).toMatchObject({ status: "ok", checks: { database: "ok", redis: "ok" } });
+    expect(body.version).toEqual(expect.any(String));
   });
 
   test("frontend exibe API online e lista sessões vindas do banco @smoke", async ({ page }) => {

@@ -60,7 +60,7 @@ uma tag semântica (`git tag v1.0.1 && git push origin v1.0.1`):
 5. Validação na URL pública e no Fluxo de log (frontend, backend e redis iniciados).
 
 Infra criada uma única vez com `deploy/azure/provision.sh` (Cloud Shell): App Service Plan Linux
-**F1 (gratuito)**, Web App multi-container, PostgreSQL Flexible **B1ms** (grátis por 12 meses no
+**B1** (menor plano pago; o F1 gratuito não aguentou os 3 containers), Web App multi-container, PostgreSQL Flexible **B1ms** (grátis por 12 meses no
 Azure for Students), configurações de aplicativo com os segredos e a identidade do GitHub.
 
 ## 4. Dificuldades e soluções

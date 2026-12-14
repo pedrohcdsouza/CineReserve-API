@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Provisiona a infraestrutura no Azure (rode no Azure Cloud Shell - Bash, ou com az CLI logado).
 #   1. Resource Group
-#   2. App Service Plan Linux (F1 = gratuito; use PLAN_SKU=B1 se precisar de mais CPU)
+#   2. App Service Plan Linux B1 (o F1 gratuito não sustenta os 3 containers: worker fica 503)
 #   3. Azure Database for PostgreSQL - Flexible Server (B1ms) + banco
-#   4. Web App for Containers (multi-container / Docker Compose)
+#   4. Web App for Containers: frontend principal + backend/redis sidecars (deploy-sidecars.sh)
 #   5. Configurações de aplicativo (variáveis sensíveis)
 #   6. Identidade gerenciada + credencial federada (OIDC) para o GitHub Actions fazer o deploy
 #      sem nenhuma senha guardada no GitHub
 #
-# Custo: F1 é gratuito e o PostgreSQL B1ms (32 GB) entra nos serviços gratuitos de 12 meses
-# do Azure for Students. Fora isso, o custo fica perto de zero.
+# Custo: B1 é o menor plano pago (~US$ 13/mês, cobrado por hora). O PostgreSQL B1ms (32 GB)
+# entra nos serviços gratuitos de 12 meses do Azure for Students.
 #
 # Uso:
 #   export DB_PASSWORD='SenhaForte#2026' ADMIN_PASSWORD='OutraSenha#2026'
@@ -23,8 +23,8 @@ RG="${RG:-rg-$PREFIX}"
 PLAN="${PLAN:-plan-$PREFIX}"
 APP="${APP:-$PREFIX-$SUFFIX}"
 PG="${PG:-pg-$PREFIX-$SUFFIX}"
-PLAN_SKU="${PLAN_SKU:-F1}"
-# A cota de F1 costuma ser 0 nas regiões dos EUA no Azure for Students; mexicocentral tem.
+PLAN_SKU="${PLAN_SKU:-B1}"
+# Cota de App Service zerada nas regiões dos EUA no Azure for Students; mexicocentral tem.
 PLAN_LOCATION="${PLAN_LOCATION:-mexicocentral}"
 IDENTITY="${IDENTITY:-id-$PREFIX-github}"
 GITHUB_REPO="${GITHUB_REPO:-pedrohcdsouza/CineReserve-API}"
@@ -57,11 +57,9 @@ echo ">> App Service Plan $PLAN (Linux $PLAN_SKU, $PLAN_LOCATION)"
 az appservice plan show -g "$RG" -n "$PLAN" -o none 2>/dev/null \
   || az appservice plan create -g "$RG" -n "$PLAN" -l "$PLAN_LOCATION" --is-linux --sku "$PLAN_SKU" -o none
 
-echo ">> Web App $APP (multi-container)"
-bash "$(dirname "$0")/render-compose.sh" "$TAG" "$DOCKERHUB_USER" /tmp/compose.generated.yml > /dev/null
-az webapp show -g "$RG" -n "$APP" -o none 2>/dev/null || az webapp create -g "$RG" -p "$PLAN" -n "$APP" \
-  --multicontainer-config-type compose \
-  --multicontainer-config-file /tmp/compose.generated.yml -o none
+echo ">> Web App $APP (container principal + sidecars)"
+az webapp show -g "$RG" -n "$APP" -o none 2>/dev/null \
+  || az webapp create -g "$RG" -p "$PLAN" -n "$APP" --deployment-container-image-name nginx:alpine -o none
 
 echo ">> Configurações de aplicativo (segredos)"
 az webapp config appsettings set -g "$RG" -n "$APP" -o none --settings \
@@ -71,11 +69,15 @@ az webapp config appsettings set -g "$RG" -n "$APP" -o none --settings \
   SECRET_KEY="$SECRET_KEY" DEBUG=False \
   ALLOWED_HOSTS="$APP.azurewebsites.net,localhost,127.0.0.1,backend" \
   CSRF_TRUSTED_ORIGINS="https://$APP.azurewebsites.net" \
-  CELERY_BROKER_URL=redis://redis:6379/1 CELERY_RESULT_BACKEND=redis://redis:6379/1 \
+  BACKEND_HOST=localhost:8000 RUN_MIGRATIONS=true GUNICORN_WORKERS=2 \
+  CELERY_BROKER_URL=redis://localhost:6379/1 CELERY_RESULT_BACKEND=redis://localhost:6379/1 \
   SEED_DATABASE=true ADMIN_PASSWORD="$ADMIN_PASSWORD"
 
 az webapp log config -g "$RG" -n "$APP" --docker-container-logging filesystem -o none
 az webapp update -g "$RG" -n "$APP" --https-only true -o none
+
+echo ">> Containers (sidecars) com a tag $TAG"
+bash "$(dirname "$0")/deploy-sidecars.sh" "$RG" "$APP" "$TAG" "$DOCKERHUB_USER"
 
 echo ">> Identidade gerenciada $IDENTITY para o GitHub Actions (OIDC)"
 az identity show -g "$RG" -n "$IDENTITY" -o none 2>/dev/null || az identity create -g "$RG" -n "$IDENTITY" -l "$LOCATION" -o none

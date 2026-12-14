@@ -133,7 +133,7 @@ Secrets necessários no GitHub: `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN`.
    export DB_PASSWORD='...' ADMIN_PASSWORD='...' DOCKERHUB_USER=<usuario>
    bash deploy/azure/provision.sh
    ```
-   Cria Resource Group, App Service Plan Linux **F1 (gratuito)**, Web App multi-container
+   Cria Resource Group, App Service Plan Linux **B1** (o F1 gratuito não aguentou os 3 containers), Web App multi-container
    (frontend + backend + redis), Azure Database for PostgreSQL (B1ms) e uma identidade gerenciada
    com credencial federada (OIDC) para o GitHub Actions. Ao final, imprime os valores abaixo.
 2. **GitHub** (Settings → Secrets and variables → Actions):

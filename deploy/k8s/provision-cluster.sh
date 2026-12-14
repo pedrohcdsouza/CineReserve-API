@@ -12,8 +12,9 @@ set -euo pipefail
 
 RG="${RG:-rg-cinereserve-k8s}"
 LOC="${LOC:-centralus}"
-SERVER_SIZE="${SERVER_SIZE:-Standard_B2ats_v2}"
-AGENT_SIZE="${AGENT_SIZE:-Standard_B1s}"
+# Tamanhos tentados em ordem (mais barato primeiro): a capacidade de cada SKU varia por região/momento
+SERVER_SIZES="${SERVER_SIZES:-Standard_B2ats_v2 Standard_B1ms Standard_B2als_v2 Standard_B2s}"
+AGENT_SIZES="${AGENT_SIZES:-Standard_B1s Standard_B2ats_v2 Standard_B1ms Standard_B2als_v2}"
 SERVER_IP_PRIV=10.10.0.4
 AGENT_IP_PRIV=10.10.0.5
 OIDC_AUDIENCE="${OIDC_AUDIENCE:-cinereserve-k8s}"
@@ -31,7 +32,7 @@ az network vnet create -g "$RG" -n vnet-k8s --address-prefix 10.10.0.0/16 \
   --subnet-name nodes --subnet-prefix 10.10.0.0/24 -o none
 az network vnet subnet update -g "$RG" --vnet-name vnet-k8s -n nodes --network-security-group nsg-k8s -o none
 for n in server agent; do
-  az network public-ip create -g "$RG" -n "pip-k8s-$n" --sku Standard --allocation-method Static -o none
+  az network public-ip show -g "$RG" -n "pip-k8s-$n" -o none 2>/dev/null || az network public-ip create -g "$RG" -n "pip-k8s-$n" --sku Standard --allocation-method Static -o none
 done
 SERVER_PUB="$(az network public-ip show -g "$RG" -n pip-k8s-server --query ipAddress -o tsv)"
 AGENT_PUB="$(az network public-ip show -g "$RG" -n pip-k8s-agent --query ipAddress -o tsv)"
@@ -51,14 +52,23 @@ $swap
   - [sh, -c, "until curl -sk https://$SERVER_IP_PRIV:6443/ping; do sleep 5; done; curl -sfL https://get.k3s.io | K3S_URL=https://$SERVER_IP_PRIV:6443 K3S_TOKEN=$K3S_TOKEN INSTALL_K3S_EXEC='agent --node-ip $AGENT_IP_PRIV' sh -"]
 EOF
 
-create_vm() { # nome tamanho ip_privado pip custom_data
-  az vm create -g "$RG" -n "$1" --image Ubuntu2404 --size "$2" \
-    --vnet-name vnet-k8s --subnet nodes --nsg "" --private-ip-address "$3" --public-ip-address "$4" \
-    --os-disk-size-gb 30 --storage-sku Standard_LRS \
-    --admin-username azureuser --generate-ssh-keys --custom-data "$5" -o none
+create_vm() { # nome "tamanhos" ip_privado pip custom_data
+  local size
+  if az vm show -g "$RG" -n "$1" -o none 2>/dev/null; then echo "   $1 já existe"; return 0; fi
+  for size in $2; do
+    echo "   tentando $size..."
+    if az vm create -g "$RG" -n "$1" --image Ubuntu2404 --size "$size" \
+         --vnet-name vnet-k8s --subnet nodes --nsg "" --private-ip-address "$3" --public-ip-address "$4" \
+         --os-disk-size-gb 30 --storage-sku Standard_LRS \
+         --admin-username azureuser --generate-ssh-keys --custom-data "$5" -o none 2>/tmp/vm-err.txt; then
+      echo "   $1 criada com $size"; return 0
+    fi
+    grep -o "SkuNotAvailable\|QuotaExceeded\|OperationNotAllowed" /tmp/vm-err.txt | head -1
+  done
+  cat /tmp/vm-err.txt >&2; return 1
 }
-echo ">> VM server ($SERVER_SIZE)"; create_vm k8s-server "$SERVER_SIZE" "$SERVER_IP_PRIV" pip-k8s-server /tmp/ci-server.yaml
-echo ">> VM agent ($AGENT_SIZE)";   create_vm k8s-agent  "$AGENT_SIZE"  "$AGENT_IP_PRIV"  pip-k8s-agent  /tmp/ci-agent.yaml
+echo ">> VM server"; create_vm k8s-server "$SERVER_SIZES" "$SERVER_IP_PRIV" pip-k8s-server /tmp/ci-server.yaml
+echo ">> VM agent";  create_vm k8s-agent  "$AGENT_SIZES"  "$AGENT_IP_PRIV"  pip-k8s-agent  /tmp/ci-agent.yaml
 rm -f /tmp/ci-server.yaml /tmp/ci-agent.yaml
 
 echo

@@ -1,0 +1,47 @@
+# Acesso dos pipelines (GitHub Actions) ao cluster, SEM credenciais guardadas:
+# o kube-apiserver do K3s confia nos tokens OIDC do GitHub (issuer token.actions.githubusercontent.com,
+# audience "cinereserve-k8s"). O usuário Kubernetes é "github:" + claim "sub" do token, que inclui o
+# repositório e o environment do job. Cada pipeline só tem permissão dentro do namespace cinereserve.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cinereserve-deployer
+  namespace: cinereserve
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["services", "configmaps"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events", "endpoints"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: github-backend-pipeline
+  namespace: cinereserve
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: "github:repo:pedrohcdsouza/CineReserve-API:environment:k8s-backend"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cinereserve-deployer
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: github-frontend-pipeline
+  namespace: cinereserve
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: "github:repo:pedrohcdsouza/CineReserve-API:environment:k8s-frontend"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cinereserve-deployer

@@ -1,0 +1,13 @@
+# Backend acessível só dentro do cluster (ClusterIP). O frontend chega aqui pelo DNS
+# backend.cinereserve.svc.cluster.local:8000 — sem NodePort, sem IP de Pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: cinereserve
+  labels: { app.kubernetes.io/name: backend, app.kubernetes.io/part-of: cinereserve }
+spec:
+  type: ClusterIP
+  selector: { app.kubernetes.io/name: backend }
+  ports:
+    - { name: http, port: 8000, targetPort: http }

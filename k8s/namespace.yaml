@@ -1,0 +1,7 @@
+# Namespace que agrupa todos os recursos do CineReserve no cluster
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cinereserve
+  labels:
+    app.kubernetes.io/part-of: cinereserve

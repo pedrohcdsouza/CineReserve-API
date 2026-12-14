@@ -1,0 +1,50 @@
+# Backend: Django REST servido pelo Gunicorn (CMD da imagem), 2 réplicas espalhadas entre os nós.
+# __IMAGE__ é substituído pelo pipeline pela imagem recém-publicada (ex.: pedrohcdsouza/cinereserve-api:sha-1a2b3c4).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: cinereserve
+  labels: { app.kubernetes.io/name: backend, app.kubernetes.io/part-of: cinereserve }
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: { app.kubernetes.io/name: backend }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }   # troca de versão sem indisponibilidade
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: backend, app.kubernetes.io/part-of: cinereserve }
+    spec:
+      topologySpreadConstraints:          # uma réplica por nó sempre que possível
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: backend }
+      containers:
+        - name: backend
+          image: __IMAGE__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 8000 }
+          envFrom:
+            - configMapRef: { name: backend-config }
+            - secretRef: { name: backend-secrets }
+          readinessProbe:                 # só recebe tráfego com banco e Redis ok
+            httpGet:
+              path: /api/health/
+              port: http
+              httpHeaders: [{ name: Host, value: backend }]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 90
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 50m, memory: 160Mi }
+            limits: { memory: 384Mi }

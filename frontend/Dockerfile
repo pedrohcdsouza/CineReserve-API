@@ -11,6 +11,10 @@ COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY nginx/snippets/ /etc/nginx/snippets/
 COPY public/ /usr/share/nginx/html/
 
+# Versão da imagem (tag do pipeline) publicada em /version.txt para conferir o deploy
+ARG APP_VERSION=dev
+RUN echo "$APP_VERSION" > /usr/share/nginx/html/version.txt
+
 EXPOSE 80 443
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

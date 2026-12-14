@@ -140,6 +140,7 @@ jobs:
           context: ./frontend
           push: true
           tags: ${{ env.FRONTEND_IMAGE }}:${{ github.ref_name }}
+          build-args: APP_VERSION=${{ github.ref_name }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
 
   deploy:

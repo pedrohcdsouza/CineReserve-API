@@ -1,0 +1,22 @@
+# Configuração não sensível do backend. Segredos (SECRET_KEY, DB_USER, DB_PASSWORD, ADMIN_PASSWORD)
+# ficam no Secret "backend-secrets", criado no bootstrap do cluster (deploy/k8s/bootstrap.sh).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+  namespace: cinereserve
+  labels: { app.kubernetes.io/name: backend, app.kubernetes.io/part-of: cinereserve }
+data:
+  DB_HOST: pg-cinereserve-15443.postgres.database.azure.com
+  DB_PORT: "5432"
+  DB_NAME: cinereserve_k8s
+  DB_SSLMODE: require
+  DEBUG: "False"
+  # nomes internos (Service/DNS do cluster) + IPs públicos dos nós (acesso via NodePort)
+  ALLOWED_HOSTS: "backend,backend.cinereserve.svc.cluster.local,__PUBLIC_HOSTS__"
+  CSRF_TRUSTED_ORIGINS: "__CSRF_ORIGINS__"
+  CELERY_BROKER_URL: redis://redis.cinereserve.svc.cluster.local:6379/1
+  CELERY_RESULT_BACKEND: redis://redis.cinereserve.svc.cluster.local:6379/1
+  RUN_MIGRATIONS: "true"
+  SEED_DATABASE: "true"
+  GUNICORN_WORKERS: "2"

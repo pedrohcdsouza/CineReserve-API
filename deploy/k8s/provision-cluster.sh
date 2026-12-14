@@ -46,7 +46,7 @@ cat > /tmp/ci-server.yaml <<EOF
 #cloud-config
 runcmd:
 $swap
-  - [sh, -c, "curl -sfL https://get.k3s.io | K3S_TOKEN=$K3S_TOKEN INSTALL_K3S_EXEC='server --disable traefik --disable servicelb --node-ip $SERVER_IP_PRIV --tls-san $SERVER_PUB --kube-apiserver-arg=oidc-issuer-url=https://token.actions.githubusercontent.com --kube-apiserver-arg=oidc-client-id=$OIDC_AUDIENCE --kube-apiserver-arg=oidc-username-claim=sub --kube-apiserver-arg=oidc-username-prefix=github:' sh -"]
+  - [sh, -c, "curl -sfL https://get.k3s.io | K3S_TOKEN=$K3S_TOKEN INSTALL_K3S_EXEC='server --disable traefik --disable servicelb --disable metrics-server --disable local-storage --disable-helm-controller --node-ip $SERVER_IP_PRIV --tls-san $SERVER_PUB --kube-apiserver-arg=oidc-issuer-url=https://token.actions.githubusercontent.com --kube-apiserver-arg=oidc-client-id=$OIDC_AUDIENCE --kube-apiserver-arg=oidc-username-claim=sub --kube-apiserver-arg=oidc-username-prefix=github:' sh -"]
 EOF
 cat > /tmp/ci-agent.yaml <<EOF
 #cloud-config

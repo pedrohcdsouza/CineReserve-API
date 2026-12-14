@@ -9,7 +9,7 @@ metadata:
 data:
   DB_HOST: pg-cinereserve-15443.postgres.database.azure.com
   DB_PORT: "5432"
-  DB_NAME: cinereserve_k8s
+  DB_NAME: cinereserve        # mesmo banco (já migrado) usado pelo App Service
   DB_SSLMODE: require
   DEBUG: "False"
   # nomes internos (Service/DNS do cluster) + IPs públicos dos nós (acesso via NodePort)

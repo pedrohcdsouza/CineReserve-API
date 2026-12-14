@@ -11,7 +11,7 @@
 set -euo pipefail
 
 RG="${RG:-rg-cinereserve-k8s}"
-LOC="${LOC:-centralus}"
+LOC="${LOC:-southafricanorth}"   # B-series com capacidade para o Azure for Students
 # Tamanhos tentados em ordem (mais barato primeiro): a capacidade de cada SKU varia por região/momento
 SERVER_SIZES="${SERVER_SIZES:-Standard_B2ats_v2 Standard_B1ms Standard_B2als_v2 Standard_B2s}"
 AGENT_SIZES="${AGENT_SIZES:-Standard_B1s Standard_B2ats_v2 Standard_B1ms Standard_B2als_v2}"

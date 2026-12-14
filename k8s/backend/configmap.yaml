@@ -19,4 +19,4 @@ data:
   CELERY_RESULT_BACKEND: redis://redis.cinereserve.svc.cluster.local:6379/1
   RUN_MIGRATIONS: "true"
   SEED_DATABASE: "true"
-  GUNICORN_WORKERS: "2"
+  GUNICORN_WORKERS: "1"      # nós de 1 GB: 1 worker por Pod, escala por réplicas

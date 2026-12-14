@@ -1,0 +1,13 @@
+$ curl -sk https://localhost:8443/api/health/
+{"status":"ok","version":"dev","checks":{"database":"ok","redis":"ok"}}
+
+$ openssl s_client -connect localhost:8443 (resumo)
+subject=C = BR, ST = RN, L = Natal, O = CineReserve, CN = localhost
+issuer=C = BR, ST = RN, L = Natal, O = CineReserve, CN = localhost
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+
+$ openssl x509 -in frontend/certs/cinereserve.crt -noout -ext subjectAltName -dates
+X509v3 Subject Alternative Name: 
+    DNS:localhost, DNS:frontend, IP Address:127.0.0.1
+notBefore=Dec 14 14:01:54 2026 GMT
+notAfter=Dec 14 14:01:54 2027 GMT

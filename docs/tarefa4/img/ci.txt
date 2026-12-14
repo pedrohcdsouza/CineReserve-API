@@ -1,0 +1,12 @@
+$ gh run view 49304646857 --log --job e2e  (trecho: build das imagens + Playwright sob HTTPS)
+ Image local/cinereserve-api:ci Built 
+ Image local/cinereserve-frontend:ci Built 
+ Container cinereserve-frontend-1 Healthy 
+ Image cinereserve-e2e Built 
+  ✓  1 [chromium] › healthcheck.spec.js:6:3 › Healthcheck frontend <-> backend › proxy reverso entrega o frontend @smoke (68ms)
+  ✓  2 [chromium] › healthcheck.spec.js:15:3 › Healthcheck frontend <-> backend › aplicação é servida via HTTPS @smoke (190ms)
+  ✓  3 [chromium] › healthcheck.spec.js:22:3 › Healthcheck frontend <-> backend › HTTP redireciona para HTTPS (16ms)
+  ✓  4 [chromium] › healthcheck.spec.js:29:3 › Healthcheck frontend <-> backend › API responde via proxy e dependências estão saudáveis @smoke (24ms)
+  ✓  5 [chromium] › healthcheck.spec.js:37:3 › Healthcheck frontend <-> backend › frontend exibe API online e lista sessões vindas do banco @smoke (1.0s)
+  ✓  6 [chromium] › healthcheck.spec.js:45:3 › Healthcheck frontend <-> backend › fluxo completo: cadastro, compra (POST) e cancelamento (DELETE) (1.8s)
+  6 passed (3.7s)

@@ -1,0 +1,6 @@
+$ curl -sv https://cinereserve-15443.azurewebsites.net/api/health/ (produção, certificado de CA)
+SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+ subject: C=US; ST=WA; L=Redmond; O=Microsoft Corporation; CN=*.azurewebsites.net
+ issuer: C=US; O=Microsoft Corporation; CN=Microsoft TLS G2 RSA CA OCSP 04
+< HTTP/1.1 200 OK
+{"status":"ok","version":"v1.0.3","checks":{"database":"ok","redis":"ok"}}

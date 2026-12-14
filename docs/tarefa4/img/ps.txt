@@ -1,0 +1,7 @@
+SERVICE         IMAGE                              STATUS                        PORTS
+backend         local/cinereserve-api:local        Up About a minute (healthy)   8000/tcp
+celery_beat     local/cinereserve-api:local        Up About a minute             8000/tcp
+celery_worker   local/cinereserve-api:local        Up About a minute             8000/tcp
+db              postgres:15-alpine                 Up 2 minutes (healthy)        5432/tcp
+frontend        local/cinereserve-frontend:local   Up About a minute (healthy)   80/tcp, 0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp, 0.0.0.0:8443->443/tcp, [::]:8443->443/tcp
+redis           redis:7-alpine                     Up 2 minutes (healthy)        6379/tcp

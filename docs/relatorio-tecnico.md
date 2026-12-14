@@ -1,6 +1,6 @@
 # Relatório Técnico – CineReserve no Azure App Service
 
-**Aluno(s):** Pedro Souza · **Repositório:** https://github.com/pedrohcdsouza/CineReserve-API
+**Aluno(s):** Pedro Souza · **Repositório:** https://github.com/pedrohcdsouza/CineReserve-API  
 **URL pública:** https://cinereserve-15443.azurewebsites.net
 
 ## 1. Arquitetura
@@ -54,14 +54,15 @@ uma tag semântica (`git tag v1.0.1 && git push origin v1.0.1`):
    a. `azure/login` por **OIDC**: o GitHub troca seu token por um token do Azure de uma
       *identidade gerenciada* com credencial federada (`repo:...:environment:production`) e papel
       *Contributor* só no resource group. É a "Service Connection": nenhuma senha fica no GitHub;
-   b. `render-compose.sh` grava a tag no compose (`deploy/azure/docker-compose.azure.yml`);
-   c. `az webapp config container set --multicontainer-config-type compose` + `az webapp restart`;
-   d. `smoke-test.sh` aguarda `/api/health/` = `ok` e o HTML do frontend na URL pública.
+   b. `deploy-sidecars.sh` atualiza os 3 containers (`frontend` principal, `backend` e `redis`
+      sidecars) com a nova tag pela API do App Service e reinicia o app;
+   c. `smoke-test.sh` só aprova quando `/api/health/` responde `ok` **com a versão da tag**
+      implantada (o restart é assíncrono) e o HTML do frontend carrega na URL pública.
 5. Validação na URL pública e no Fluxo de log (frontend, backend e redis iniciados).
 
 Infra criada uma única vez com `deploy/azure/provision.sh` (Cloud Shell): App Service Plan Linux
-**B1** (menor plano pago; o F1 gratuito não aguentou os 3 containers), Web App multi-container, PostgreSQL Flexible **B1ms** (grátis por 12 meses no
-Azure for Students), configurações de aplicativo com os segredos e a identidade do GitHub.
+**B1** (menor plano pago; o F1 gratuito não aguentou os 3 containers), Web App com sidecars,
+PostgreSQL Flexible **B1ms** (grátis por 12 meses no Azure for Students), configurações de aplicativo com os segredos e a identidade do GitHub.
 
 ## 4. Dificuldades e soluções
 
@@ -75,3 +76,4 @@ Azure for Students), configurações de aplicativo com os segredos e a identidad
 | Azure DevOps sem paralelismo gratuito (liberação leva dias) | Release no GitHub Actions (permitido no enunciado) com login OIDC por identidade gerenciada, sem senha armazenada |
 | `az postgres flexible-server db create` mudou de parâmetros no CLI novo | Script usa `--server-name/--database-name`, com fallback, e todas as etapas idempotentes |
 | Primeira requisição lenta (migrations + seed, app no México e banco nos EUA) | Smoke test com novas tentativas; `HEALTHCHECK` nas imagens |
+| Smoke test aprovava a instância antiga, pois o restart do App Service é assíncrono | `/api/health/` passou a informar a versão (`APP_VERSION` gravada na imagem) e o teste exige a tag implantada |

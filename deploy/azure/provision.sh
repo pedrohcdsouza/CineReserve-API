@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Provisiona a infraestrutura no Azure (rode no Azure Cloud Shell - Bash, ou com az CLI logado).
 #   1. Resource Group
-#   2. App Service Plan Linux (B1)
+#   2. App Service Plan Linux (F1 = gratuito; use PLAN_SKU=B1 se precisar de mais CPU)
 #   3. Azure Database for PostgreSQL - Flexible Server (B1ms) + banco
 #   4. Web App for Containers (multi-container / Docker Compose)
 #   5. Configurações de aplicativo (variáveis sensíveis)
+#   6. Identidade gerenciada + credencial federada (OIDC) para o GitHub Actions fazer o deploy
+#      sem nenhuma senha guardada no GitHub
+#
+# Custo: F1 é gratuito e o PostgreSQL B1ms (32 GB) entra nos serviços gratuitos de 12 meses
+# do Azure for Students. Fora isso, o custo fica perto de zero.
 #
 # Uso:
 #   export DB_PASSWORD='SenhaForte#2026' ADMIN_PASSWORD='OutraSenha#2026'
@@ -13,11 +18,15 @@ set -euo pipefail
 
 PREFIX="${PREFIX:-cinereserve}"
 SUFFIX="${SUFFIX:-$RANDOM}"                 # nomes de App Service/Postgres são globais
-LOCATION="${LOCATION:-brazilsouth}"
+LOCATION="${LOCATION:-centralus}"     # regiões dos EUA são as mais baratas
 RG="${RG:-rg-$PREFIX}"
 PLAN="${PLAN:-plan-$PREFIX}"
 APP="${APP:-$PREFIX-$SUFFIX}"
 PG="${PG:-pg-$PREFIX-$SUFFIX}"
+PLAN_SKU="${PLAN_SKU:-F1}"
+IDENTITY="${IDENTITY:-id-$PREFIX-github}"
+GITHUB_REPO="${GITHUB_REPO:-pedrohcdsouza/CineReserve-API}"
+GITHUB_ENV="${GITHUB_ENV:-production}"
 DB_NAME="${DB_NAME:-cinereserve}"
 DB_USER="${DB_USER:-cineadmin}"
 DOCKERHUB_USER="${DOCKERHUB_USER:-pedrohcdsouza}"
@@ -37,8 +46,8 @@ az postgres flexible-server create \
   --public-access 0.0.0.0 --yes -o none     # 0.0.0.0 = só serviços do Azure
 az postgres flexible-server db create -g "$RG" -s "$PG" -d "$DB_NAME" -o none
 
-echo ">> App Service Plan $PLAN (Linux B1)"
-az appservice plan create -g "$RG" -n "$PLAN" --is-linux --sku B1 -o none
+echo ">> App Service Plan $PLAN (Linux $PLAN_SKU)"
+az appservice plan create -g "$RG" -n "$PLAN" --is-linux --sku "$PLAN_SKU" -o none
 
 echo ">> Web App $APP (multi-container)"
 bash "$(dirname "$0")/render-compose.sh" "$TAG" "$DOCKERHUB_USER" /tmp/compose.generated.yml > /dev/null
@@ -60,9 +69,27 @@ az webapp config appsettings set -g "$RG" -n "$APP" -o none --settings \
 az webapp log config -g "$RG" -n "$APP" --docker-container-logging filesystem -o none
 az webapp update -g "$RG" -n "$APP" --https-only true -o none
 
+echo ">> Identidade gerenciada $IDENTITY para o GitHub Actions (OIDC)"
+az identity create -g "$RG" -n "$IDENTITY" -l "$LOCATION" -o none
+CLIENT_ID="$(az identity show -g "$RG" -n "$IDENTITY" --query clientId -o tsv)"
+PRINCIPAL_ID="$(az identity show -g "$RG" -n "$IDENTITY" --query principalId -o tsv)"
+az identity federated-credential create -g "$RG" --identity-name "$IDENTITY" -n github-$GITHUB_ENV \
+  --issuer https://token.actions.githubusercontent.com \
+  --subject "repo:$GITHUB_REPO:environment:$GITHUB_ENV" \
+  --audiences api://AzureADTokenExchange -o none
+az role assignment create --assignee-object-id "$PRINCIPAL_ID" --assignee-principal-type ServicePrincipal \
+  --role Contributor --scope "$(az group show -n "$RG" --query id -o tsv)" -o none
+
 echo
 echo "Pronto!"
 echo "  URL:            https://$APP.azurewebsites.net"
 echo "  Resource group: $RG"
 echo "  Web App:        $APP   <- use no pipeline de Release"
 echo "  Postgres:       $PG.postgres.database.azure.com"
+echo
+echo "Secrets/variáveis para o GitHub (repo → Settings → Secrets and variables → Actions):"
+echo "  AZURE_CLIENT_ID=$CLIENT_ID"
+echo "  AZURE_TENANT_ID=$(az account show --query tenantId -o tsv)"
+echo "  AZURE_SUBSCRIPTION_ID=$(az account show --query id -o tsv)"
+echo "  AZURE_RESOURCE_GROUP=$RG"
+echo "  AZURE_WEBAPP_NAME=$APP"

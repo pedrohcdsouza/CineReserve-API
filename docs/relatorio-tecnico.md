@@ -1,7 +1,7 @@
 # Relatório Técnico – CineReserve no Azure App Service
 
 **Aluno(s):** Pedro Souza · **Repositório:** https://github.com/pedrohcdsouza/CineReserve-API
-**URL pública:** https://<app>.azurewebsites.net
+**URL pública:** https://cinereserve-15443.azurewebsites.net
 
 ## 1. Arquitetura
 
@@ -10,7 +10,7 @@ Sistema de reserva de ingressos de cinema com três serviços em containers e ba
 ```
                  Internet (HTTPS)
                         │
-         ┌──────────────▼───────────────────────────── Azure App Service (Linux, multi-container)
+         ┌──────────────▼───────────────────────────── Azure App Service (Linux B1, sidecars)
          │  frontend  (nginx:alpine)  :80  ◄── único container exposto
          │   ├─ "/"            → HTML/CSS/JS estático
          │   └─ "/api/*"       → proxy reverso ─┐
@@ -34,7 +34,7 @@ Sistema de reserva de ingressos de cinema com três serviços em containers e ba
   acessíveis diretamente da internet.
 - **Local (docker compose)**: duas redes — `edge` (frontend ↔ backend) e `internal` (`internal: true`,
   backend ↔ db/redis/celery, sem saída externa). O banco não publica porta no host.
-- **Azure**: os containers compartilham a rede privada do App Service; o PostgreSQL aceita apenas
+- **Azure**: os 3 containers (sidecars) compartilham a interface `localhost` da mesma instância e só o Nginx recebe tráfego público; o PostgreSQL aceita apenas
   conexões de serviços do Azure, com TLS obrigatório. HTTPS forçado (`https-only`).
 - **Segredos**: `.env` (fora do Git; só `.env.example` é versionado) localmente; no Azure, as
   "Configurações de aplicativo" do App Service. Os containers rodam como usuário não-root.
@@ -67,8 +67,11 @@ Azure for Students), configurações de aplicativo com os segredos e a identidad
 
 | Dificuldade | Solução |
 |-------------|---------|
-| _ex.: API retornava 400 atrás do proxy_ | _`ALLOWED_HOSTS` e `SECURE_PROXY_SSL_HEADER` configurados via variáveis_ |
-| _ex.: conexão com Postgres do Azure recusada_ | _`DB_SSLMODE=require` + regra de firewall "Allow Azure services"_ |
-| _ex.: release presa em "queued"_ | _solicitado free grant de paralelismo / agente self-hosted_ |
-| _ex.: `runserver` não é próprio para produção_ | _troca por gunicorn + whitenoise e imagem multi-stage não-root_ |
-| _(preencha com o que aconteceu com você)_ | |
+| `MissingSubscriptionRegistration` ao criar o PostgreSQL | Registrar os providers `Microsoft.DBforPostgreSQL`, `Microsoft.Web` e `Microsoft.ManagedIdentity` na assinatura |
+| Política do Azure for Students só permite 5 regiões, e a cota de App Service era 0 nas regiões dos EUA | Plano criado em `mexicocentral`; banco em `centralus` (ambas permitidas) |
+| Plano F1 (gratuito) não sustentou os 3 containers: site e Kudu em 503, worker "unavailable" | Plano B1, o menor pago (cobrado por hora) |
+| Modo Docker Compose do App Service (em aposentadoria pela Microsoft) não subia: 503 mesmo com B1; com 1 container só, o site respondia | Migração para **sidecars**: `frontend` principal + `backend`/`redis` sidecars via `localhost` (`deploy/azure/deploy-sidecars.sh`) |
+| Sidecars não recebem as Configurações de aplicativo automaticamente | Cada variável do container referencia a configuração pelo nome; o valor do segredo nunca sai do Azure |
+| Azure DevOps sem paralelismo gratuito (liberação leva dias) | Release no GitHub Actions (permitido no enunciado) com login OIDC por identidade gerenciada, sem senha armazenada |
+| `az postgres flexible-server db create` mudou de parâmetros no CLI novo | Script usa `--server-name/--database-name`, com fallback, e todas as etapas idempotentes |
+| Primeira requisição lenta (migrations + seed, app no México e banco nos EUA) | Smoke test com novas tentativas; `HEALTHCHECK` nas imagens |

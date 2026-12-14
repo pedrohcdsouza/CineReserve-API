@@ -43,13 +43,25 @@ Sistema de reserva de ingressos de cinema com três serviços em containers e ba
 
 ## 3. Pipeline de Release (passo a passo)
 
-1. `git tag vX.Y.Z` → GitHub Actions executa testes, E2E e publica as imagens no Docker Hub
+CI e CD ficam no mesmo workflow do **GitHub Actions** (`.github/workflows/ci.yml`), disparado por
+uma tag semântica (`git tag v1.0.1 && git push origin v1.0.1`):
+
+1. **test**: `manage.py check` + `pytest` com Postgres e Redis como *services*.
+2. **e2e**: sobe a stack com `docker compose` e roda o Playwright (navegador → Nginx → API → banco).
+3. **publish**: build e push de `cinereserve-api` e `cinereserve-frontend` no Docker Hub
    **somente com a tag semântica** (sem `latest`).
-2. Azure DevOps: Service Connections *Docker Registry* (Docker Hub), *Azure Resource Manager* e *GitHub*.
-3. Release pipeline com artefatos Docker Hub (`cinereserve-frontend`, gatilho de CD) e GitHub (compose/scripts).
-4. Estágio **Produção**: (a) `render-compose.sh` grava a tag no compose; (b) task *Azure Web App for
-   Containers* aplica o compose no App Service; (c) `smoke-test.sh` aguarda `/api/health/` = `ok`.
+4. **deploy** (estágio de Release, ambiente `production` do GitHub):
+   a. `azure/login` por **OIDC**: o GitHub troca seu token por um token do Azure de uma
+      *identidade gerenciada* com credencial federada (`repo:...:environment:production`) e papel
+      *Contributor* só no resource group. É a "Service Connection": nenhuma senha fica no GitHub;
+   b. `render-compose.sh` grava a tag no compose (`deploy/azure/docker-compose.azure.yml`);
+   c. `az webapp config container set --multicontainer-config-type compose` + `az webapp restart`;
+   d. `smoke-test.sh` aguarda `/api/health/` = `ok` e o HTML do frontend na URL pública.
 5. Validação na URL pública e no Fluxo de log (frontend, backend e redis iniciados).
+
+Infra criada uma única vez com `deploy/azure/provision.sh` (Cloud Shell): App Service Plan Linux
+**F1 (gratuito)**, Web App multi-container, PostgreSQL Flexible **B1ms** (grátis por 12 meses no
+Azure for Students), configurações de aplicativo com os segredos e a identidade do GitHub.
 
 ## 4. Dificuldades e soluções
 

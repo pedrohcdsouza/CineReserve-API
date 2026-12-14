@@ -33,7 +33,7 @@ Este projeto implementa 7 casos de uso principais solicitados na construção do
 - **Banco de Dados:** PostgreSQL (volume nomeado local / Azure Database for PostgreSQL)
 - **Cache, Filas & Locks:** Redis + Celery / Celery Beat (Flower opcional)
 - **Testes:** pytest (unitários/integração) e **Playwright** (ponta a ponta)
-- **CI/CD:** GitHub Actions (CI + Docker Hub) e **Azure DevOps Release** (CD para o Azure App Service)
+- **CI/CD:** GitHub Actions: CI (testes, E2E, Docker Hub) e Release/CD (deploy no Azure App Service via OIDC)
 
 ---
 
@@ -51,8 +51,8 @@ Navegador ──► frontend (Nginx :80) ──/api──► backend (Django/gun
 | `frontend/` | SPA + `Dockerfile` do Nginx + `nginx/default.conf.template` (proxy reverso) |
 | `docker-compose.yml` | Stack local de produção (redes isoladas, volume nomeado `db_data`, healthchecks) |
 | `e2e/` | Teste ponta a ponta Playwright (healthcheck frontend ↔ backend) |
-| `deploy/azure/` | Compose do App Service, provisionamento (`provision.sh`) e scripts do Release |
-| `docs/azure-release-pipeline.md` | Passo a passo do pipeline de Release no Azure DevOps |
+| `deploy/azure/` | Compose do App Service, provisionamento (`provision.sh`) e scripts usados no deploy |
+| `docs/azure-release-pipeline.md` | Alternativa: o mesmo Release no Azure DevOps (não usada) |
 | `.env.example` | Modelo das variáveis sensíveis (copie para `.env`, que não é versionado) |
 
 ---
@@ -128,14 +128,20 @@ Secrets necessários no GitHub: `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN`.
 
 ## ☁️ Implantação no Azure App Service
 
-1. **Infra** (Azure Cloud Shell): `bash deploy/azure/provision.sh` cria Resource Group, App Service Plan
-   Linux, Web App multi-container (frontend + backend + redis) e Azure Database for PostgreSQL.
-2. **Azure DevOps**: Service Connections (Docker Hub, Azure Resource Manager, GitHub) e pipeline de
-   **Release** com artefato Docker Hub → estágio *Produção* (gera compose com a tag → *Azure Web App
-   for Containers* → smoke test).
-3. **Validação**: `https://<app>.azurewebsites.net` e `https://<app>.azurewebsites.net/api/health/`.
-
-Passo a passo completo, com os prints da entrega: [docs/azure-release-pipeline.md](docs/azure-release-pipeline.md).
+1. **Infra** (Azure Cloud Shell, uma vez só):
+   ```bash
+   export DB_PASSWORD='...' ADMIN_PASSWORD='...' DOCKERHUB_USER=<usuario>
+   bash deploy/azure/provision.sh
+   ```
+   Cria Resource Group, App Service Plan Linux **F1 (gratuito)**, Web App multi-container
+   (frontend + backend + redis), Azure Database for PostgreSQL (B1ms) e uma identidade gerenciada
+   com credencial federada (OIDC) para o GitHub Actions. Ao final, imprime os valores abaixo.
+2. **GitHub** (Settings → Secrets and variables → Actions):
+   - Secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (+ `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`)
+   - Variables: `AZURE_RESOURCE_GROUP`, `AZURE_WEBAPP_NAME`
+3. **Release**: `git tag v1.0.1 && git push origin v1.0.1` → o job `deploy` do workflow aplica o
+   compose com a nova tag no App Service, reinicia e roda o smoke test.
+4. **Validação**: `https://<app>.azurewebsites.net` e `https://<app>.azurewebsites.net/api/health/`.
 
 ## 📚 Estrutura da API / Apps Principais
 

@@ -39,12 +39,16 @@ echo ">> Resource group $RG ($LOCATION)"
 az group create -n "$RG" -l "$LOCATION" -o none
 
 echo ">> PostgreSQL Flexible Server $PG (pode levar ~5 min)"
-az postgres flexible-server create \
-  -g "$RG" -n "$PG" -l "$LOCATION" \
-  --tier Burstable --sku-name Standard_B1ms --storage-size 32 --version 16 \
-  --admin-user "$DB_USER" --admin-password "$DB_PASSWORD" \
-  --public-access 0.0.0.0 --yes -o none     # 0.0.0.0 = só serviços do Azure
-az postgres flexible-server db create -g "$RG" -s "$PG" -d "$DB_NAME" -o none
+if ! az postgres flexible-server show -g "$RG" -n "$PG" -o none 2>/dev/null; then
+  az postgres flexible-server create \
+    -g "$RG" -n "$PG" -l "$LOCATION" \
+    --tier Burstable --sku-name Standard_B1ms --storage-size 32 --version 16 \
+    --admin-user "$DB_USER" --admin-password "$DB_PASSWORD" \
+    --public-access 0.0.0.0 --yes -o none   # 0.0.0.0 = só serviços do Azure
+fi
+az postgres flexible-server db create --resource-group "$RG" --server-name "$PG" \
+  --database-name "$DB_NAME" -o none 2>/dev/null \
+  || az postgres flexible-server db create --resource-group "$RG" --server-name "$PG" --name "$DB_NAME" -o none
 
 echo ">> App Service Plan $PLAN (Linux $PLAN_SKU)"
 az appservice plan create -g "$RG" -n "$PLAN" --is-linux --sku "$PLAN_SKU" -o none

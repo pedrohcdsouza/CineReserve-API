@@ -47,6 +47,14 @@ Está sendo usado para um **trabalho acadêmico de DevOps** com estes requisitos
 - Assinatura Azure for Students: só as regiões brazilsouth, centralus, northcentralus, mexicocentral
   e southafricanorth são permitidas; a cota de App Service é 0 nas regiões dos EUA.
 
+## Kubernetes (Tarefa 5)
+
+- K3s em 2 VMs (`rg-cinereserve-k8s`, `southafricanorth`): `k8s-server` B2als_v2 (4 GB; 1 GB não aguentou) e `k8s-agent` B2ats_v2.
+  IPs públicos 4.221.177.44 (server) e 4.221.33.108 (agent); NodePort 30080; API 6443 (OIDC do GitHub + RBAC).
+- Manifestos em `k8s/`; pipelines `k8s-backend.yml`/`k8s-frontend.yml` (tag `sha-<commit>`); scripts em `deploy/k8s/`.
+- Usa o mesmo PostgreSQL do App Service (banco `cinereserve`). Secret `backend-secrets` criado no bootstrap.
+- Administração sem SSH: `az vm run-command invoke -g rg-cinereserve-k8s -n k8s-server --command-id RunShellScript --scripts '...'`.
+
 ## Comandos úteis
 
 ```bash
@@ -71,7 +79,8 @@ para rodar coisas e o **Azure Cloud Shell** para comandos `az`. Não existe `poe
 ### ⏳ Pendente
 - [ ] Prints da entrega (Docker Hub, App Service, workflow, credencial OIDC, app no ar, Fluxo de log)
 - [ ] Entregar no Moodle (link do repo + prints + relatório)
-- [ ] Depois da nota: apagar `rg-cinereserve` para parar a cobrança do B1
+- [x] Tarefa 5 (K8s): cluster, pipelines, evidências e relatório em `docs/tarefa5-k8s/`
+- [ ] Depois da nota: apagar `rg-cinereserve` (B1) e `rg-cinereserve-k8s` (VMs) para parar a cobrança
 
 ## Convenções
 - Comunicação com o aluno em **português**.

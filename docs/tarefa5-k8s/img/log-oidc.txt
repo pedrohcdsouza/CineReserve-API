@@ -1,0 +1,4 @@
+$ kubectl auth whoami   # executado pelo job "cd" do pipeline do backend
+ATTRIBUTE   VALUE
+Username    github:repo:pedrohcdsouza/CineReserve-API:environment:k8s-backend
+Groups      [system:authenticated]

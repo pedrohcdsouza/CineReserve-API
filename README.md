@@ -159,3 +159,14 @@ A api está dividida de forma limpa em apps do django:
 4. `order/`: Processamento seguro do carrinho/checkout (`CASE 6`) e da visualização de compras passadas do usuário (`CASE 7`);
 5. `core/`: Configurações centralizadas, settings de Celery, etc;
 6. `base/`: Utilitários gerais e o comando de seed (`seed.py`).
+
+## Kubernetes (K3s no Azure) – Tarefa 5
+
+Cluster K3s com 2 nós (`deploy/k8s/provision-cluster.sh` + `deploy/k8s/bootstrap-remote.sh`, rodados no Azure Cloud Shell).
+Manifestos por componente em `k8s/` (`backend/`: Gunicorn + Service ClusterIP + Redis; `frontend/`: Nginx + Service NodePort 30080).
+
+- **CI/CD por componente:** `.github/workflows/k8s-backend.yml` e `k8s-frontend.yml` — build/push `sha-<commit>` → `kubectl apply`
+  + `rollout status` + `get pods` → verificação da nova versão na URL pública. Disparam sozinhos a cada push que altere o componente.
+- **Acesso ao cluster sem segredo guardado:** token OIDC do GitHub Actions aceito pelo kube-apiserver; RBAC (`k8s/rbac.yaml`)
+  restrito ao namespace `cinereserve`. Variables do repositório: `K8S_SERVER`, `K8S_CA_B64`, `K8S_PUBLIC_IP`, `K8S_PUBLIC_HOSTS`, `K8S_CSRF_ORIGINS`.
+- App: http://4.221.177.44:30080 · Evidências e relatório: `docs/tarefa5-k8s/`.

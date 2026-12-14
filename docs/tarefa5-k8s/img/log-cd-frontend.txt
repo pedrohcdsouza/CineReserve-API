@@ -1,0 +1,22 @@
+>> kubectl apply (frontend -> pedrohcdsouza/cinereserve-frontend:sha-c03bd23)
+deployment.apps/frontend configured
+service/frontend unchanged
+Waiting for deployment "frontend" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "frontend" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "frontend" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "frontend" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "frontend" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "frontend" rollout to finish: 1 old replicas are pending termination...
+deployment "frontend" successfully rolled out
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES
+deployment.apps/frontend   2/2     2            2           33m   frontend     pedrohcdsouza/cinereserve-frontend:sha-c03bd23
+NAME               TYPE       CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE
+service/frontend   NodePort   10.43.199.252   <none>        80:30080/TCP   32m
+NAME                        READY   STATUS              RESTARTS   AGE     IP           NODE
+backend-87fd88dbc-7sqht     0/1     ContainerCreating   0          2s      <none>       k8s-server
+backend-f46b9f584-r52q5     1/1     Running             0          4m      10.42.0.21   k8s-server
+backend-f46b9f584-tksn5     1/1     Running             0          4m50s   10.42.1.8    k8s-agent
+frontend-5df56cf96d-l9zc7   1/1     Running             0          9s      10.42.1.9    k8s-agent
+frontend-5df56cf96d-w8jw2   1/1     Running             0          16s     10.42.0.22   k8s-server
+redis-7b88754fdb-kv695      1/1     Running             0          32m     10.42.1.4    k8s-agent
+OK: sha-c03bd23

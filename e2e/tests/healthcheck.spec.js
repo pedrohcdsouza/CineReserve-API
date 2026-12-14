@@ -12,6 +12,20 @@ test.describe("Healthcheck frontend <-> backend", () => {
     expect(await page.text()).toContain("CineReserve");
   });
 
+  test("aplicação é servida via HTTPS @smoke", async ({ page, baseURL }) => {
+    expect(baseURL).toMatch(/^https:\/\//);
+    const res = await page.goto("/");
+    expect(res.ok()).toBeTruthy();
+    expect(new URL(page.url()).protocol).toBe("https:");
+  });
+
+  test("HTTP redireciona para HTTPS", async ({ request }) => {
+    test.skip(!process.env.HTTP_URL, "HTTP_URL não definido (ex.: Azure, que já força HTTPS)");
+    const res = await request.get(`${process.env.HTTP_URL}/api/health/`, { maxRedirects: 0 });
+    expect(res.status()).toBe(301);
+    expect(res.headers()["location"]).toMatch(/^https:\/\/.*\/api\/health\/$/);
+  });
+
   test("API responde via proxy e dependências estão saudáveis @smoke", async ({ request }) => {
     const res = await request.get("/api/health/");
     expect(res.status()).toBe(200);

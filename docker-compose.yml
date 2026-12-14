@@ -1,4 +1,5 @@
 # CineReserve - ambiente local "como em produção"
+#   bash frontend/certs/generate-cert.sh         -> certificado autoassinado para o HTTPS (1x)
 #   docker compose up -d --build                 -> frontend (nginx) + backend + db + redis + celery
 #   docker compose --profile monitoring up -d    -> + flower
 #   docker compose --profile e2e run --rm e2e    -> teste ponta a ponta (Playwright)
@@ -10,14 +11,19 @@ x-backend-image: &backend-image
   restart: unless-stopped
 
 services:
-  # ---------- Proxy reverso + frontend (único serviço exposto) ----------
+  # ---------- Proxy reverso + frontend + HTTPS (único serviço exposto) ----------
   frontend:
     build: ./frontend
     image: ${DOCKERHUB_USER:-pedrohcdsouza}/cinereserve-frontend:${IMAGE_TAG:-v1.0.0}
     environment:
       BACKEND_HOST: backend:8000
+      HTTPS_PUBLIC_PORT: ${HTTPS_PORT:-8443}
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      - "${FRONTEND_PORT:-8080}:8080"   # HTTP -> redireciona para HTTPS
+      - "${HTTPS_PORT:-8443}:443"       # HTTPS (certificado de frontend/certs/generate-cert.sh)
+    volumes:
+      - ./frontend/nginx/ssl.conf.template:/etc/nginx/templates/ssl.conf.template:ro
+      - ./frontend/certs:/etc/nginx/certs:ro
     depends_on:
       backend:
         condition: service_healthy
@@ -108,7 +114,8 @@ services:
     profiles: [e2e]
     build: ./e2e
     environment:
-      BASE_URL: http://frontend
+      BASE_URL: https://frontend         # sob HTTPS (certificado autoassinado)
+      HTTP_URL: http://frontend:8080     # para testar o redirect HTTP -> HTTPS
       CI: "true"
     volumes:
       - ./e2e/playwright-report:/e2e/playwright-report

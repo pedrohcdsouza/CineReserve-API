@@ -4,6 +4,7 @@ name: CI - testes, imagens e E2E
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    branches: [main]      # na main: valida a construção das imagens + E2E (sem publicar)
   pull_request:
     branches: [main]
 
@@ -84,6 +85,9 @@ jobs:
 
       - name: Create .env from example
         run: cp .env.example .env
+
+      - name: Generate self-signed certificate (HTTPS local)
+        run: bash frontend/certs/generate-cert.sh
 
       - name: Build and start stack
         run: docker compose up -d --build --wait --wait-timeout 180

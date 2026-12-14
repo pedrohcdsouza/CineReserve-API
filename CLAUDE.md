@@ -50,10 +50,10 @@ Está sendo usado para um **trabalho acadêmico de DevOps** com estes requisitos
 ## Comandos úteis
 
 ```bash
-cp .env.example .env
-docker compose up -d --build --wait            # app em http://localhost:8080
-docker compose --profile e2e run --rm --build e2e   # E2E (4 testes)
-curl http://localhost:8080/api/health/         # {"status":"ok","checks":{"database":"ok","redis":"ok"}}
+cp .env.example .env && bash frontend/certs/generate-cert.sh
+docker compose up -d --build --wait            # app em https://localhost:8443 (8080 redireciona)
+docker compose --profile e2e run --rm --build e2e   # E2E sob HTTPS (6 testes)
+curl -k https://localhost:8443/api/health/        # {"status":"ok","checks":{"database":"ok","redis":"ok"}}
 bash deploy/azure/deploy-sidecars.sh rg-cinereserve cinereserve-15443 v1.0.0 pedrohcdsouza   # deploy manual
 ```
 

@@ -7,8 +7,10 @@ module.exports = defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
   use: {
-    // local: http://localhost:8080 | docker compose: http://frontend | Azure: https://<app>.azurewebsites.net
-    baseURL: process.env.BASE_URL || "http://localhost:8080",
+    // local: https://localhost:8443 | docker compose: https://frontend | Azure: https://<app>.azurewebsites.net
+    baseURL: process.env.BASE_URL || "https://localhost:8443",
+    // HTTPS local usa certificado autoassinado (OpenSSL); no Azure o certificado é de CA
+    ignoreHTTPSErrors: true,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

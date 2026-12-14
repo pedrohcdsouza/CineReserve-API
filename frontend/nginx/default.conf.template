@@ -3,11 +3,21 @@
 #   docker compose (local / Azure App Service multi-container): backend:8000
 #   Azure App Service sidecar containers:                       localhost:8000
 
+# Protocolo original do cliente, repassado ao Django (SECURE_PROXY_SSL_HEADER):
+#   Azure: o TLS termina no front-end do App Service, que envia X-Forwarded-Proto=https
+#   local: o próprio Nginx termina o TLS (ssl.conf.template), então vale o $scheme
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}
+
 upstream cinereserve_api {
     server ${BACKEND_HOST};
     keepalive 16;
 }
 
+# HTTP :80 - usado pelo Azure App Service (TLS termina antes, no front-end do Azure)
+# e pelo HEALTHCHECK do container. Localmente não é publicado: ver ssl.conf.template.
 server {
     listen 80 default_server;
     server_name _;
@@ -25,34 +35,5 @@ server {
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
-    # Liveness of the proxy itself (used by Docker HEALTHCHECK)
-    location = /healthz {
-        access_log off;
-        default_type text/plain;
-        return 200 "ok\n";
-    }
-
-    # Reverse proxy: API, Django admin and Django static files (admin/swagger)
-    location ~ ^/(api|admin|static)/ {
-        proxy_pass         http://cinereserve_api;
-        proxy_http_version 1.1;
-        proxy_set_header   Connection "";
-        proxy_set_header   Host              $host;
-        proxy_set_header   X-Real-IP         $remote_addr;
-        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $http_x_forwarded_proto;
-        proxy_connect_timeout 10s;
-        proxy_read_timeout    60s;
-    }
-
-    # Static assets of the SPA
-    location ~* \.(css|js|svg|png|ico)$ {
-        expires 1h;
-        add_header Cache-Control "public";
-        try_files $uri =404;
-    }
-
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
+    include /etc/nginx/snippets/cinereserve-locations.conf;
 }

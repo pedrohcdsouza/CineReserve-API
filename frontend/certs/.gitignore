@@ -1,0 +1,4 @@
+# Certificado local gerado por generate-cert.sh (a chave privada nunca é versionada)
+*.key
+*.crt
+*.pem

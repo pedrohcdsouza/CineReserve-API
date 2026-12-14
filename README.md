@@ -64,16 +64,22 @@ Pré-requisito: [Docker Desktop](https://docs.docker.com/get-docker/) com Docker
 ```bash
 git clone https://github.com/pedrohcdsouza/CineReserve-API.git
 cd CineReserve-API
-cp .env.example .env          # ajuste senhas/SECRET_KEY
-docker compose up -d --build  # frontend, backend, db, redis, celery
+cp .env.example .env                 # ajuste senhas/SECRET_KEY
+bash frontend/certs/generate-cert.sh # certificado autoassinado (OpenSSL) para o HTTPS
+docker compose up -d --build         # frontend/nginx (HTTPS), backend (gunicorn), db, redis, celery
 ```
+
+O Nginx termina o TLS (`frontend/nginx/ssl.conf.template`, TLS 1.2/1.3 + HSTS) e repassa ao Gunicorn
+em HTTP pela rede interna. `http://localhost:8080` redireciona (301) para `https://localhost:8443`.
+O navegador avisa que o certificado é autoassinado: é esperado no ambiente local (no Azure o
+certificado é emitido por CA).
 
 | Serviço | URL |
 |---------|-----|
-| Aplicação (frontend + proxy) | http://localhost:8080 |
-| Saúde da API | http://localhost:8080/api/health/ |
-| Swagger | http://localhost:8080/api/doc/ |
-| Admin Django | http://localhost:8080/admin/ (usuário `admin`, senha `ADMIN_PASSWORD`) |
+| Aplicação (frontend + proxy) | https://localhost:8443 |
+| Saúde da API | https://localhost:8443/api/health/ |
+| Swagger | https://localhost:8443/api/doc/ |
+| Admin Django | https://localhost:8443/admin/ (usuário `admin`, senha `ADMIN_PASSWORD`) |
 | Flower (opcional) | `docker compose --profile monitoring up -d` → http://localhost:5555 |
 
 Com `SEED_DATABASE=true` o backend cria filmes, salas e sessões de demonstração na subida

@@ -24,6 +24,8 @@ PLAN="${PLAN:-plan-$PREFIX}"
 APP="${APP:-$PREFIX-$SUFFIX}"
 PG="${PG:-pg-$PREFIX-$SUFFIX}"
 PLAN_SKU="${PLAN_SKU:-F1}"
+# A cota de F1 costuma ser 0 nas regiões dos EUA no Azure for Students; mexicocentral tem.
+PLAN_LOCATION="${PLAN_LOCATION:-mexicocentral}"
 IDENTITY="${IDENTITY:-id-$PREFIX-github}"
 GITHUB_REPO="${GITHUB_REPO:-pedrohcdsouza/CineReserve-API}"
 GITHUB_ENV="${GITHUB_ENV:-production}"
@@ -36,7 +38,7 @@ TAG="${TAG:-v1.0.0}"
 SECRET_KEY="${SECRET_KEY:-$(openssl rand -base64 48 | tr -d '\n/+=')}"
 
 echo ">> Resource group $RG ($LOCATION)"
-az group create -n "$RG" -l "$LOCATION" -o none
+az group show -n "$RG" -o none 2>/dev/null || az group create -n "$RG" -l "$LOCATION" -o none
 
 echo ">> PostgreSQL Flexible Server $PG (pode levar ~5 min)"
 if ! az postgres flexible-server show -g "$RG" -n "$PG" -o none 2>/dev/null; then
@@ -48,14 +50,16 @@ if ! az postgres flexible-server show -g "$RG" -n "$PG" -o none 2>/dev/null; the
 fi
 az postgres flexible-server db create --resource-group "$RG" --server-name "$PG" \
   --database-name "$DB_NAME" -o none 2>/dev/null \
-  || az postgres flexible-server db create --resource-group "$RG" --server-name "$PG" --name "$DB_NAME" -o none
+  || az postgres flexible-server db create --resource-group "$RG" --server-name "$PG" --name "$DB_NAME" -o none 2>/dev/null \
+  || echo "   (banco $DB_NAME já existe)"
 
-echo ">> App Service Plan $PLAN (Linux $PLAN_SKU)"
-az appservice plan create -g "$RG" -n "$PLAN" --is-linux --sku "$PLAN_SKU" -o none
+echo ">> App Service Plan $PLAN (Linux $PLAN_SKU, $PLAN_LOCATION)"
+az appservice plan show -g "$RG" -n "$PLAN" -o none 2>/dev/null \
+  || az appservice plan create -g "$RG" -n "$PLAN" -l "$PLAN_LOCATION" --is-linux --sku "$PLAN_SKU" -o none
 
 echo ">> Web App $APP (multi-container)"
 bash "$(dirname "$0")/render-compose.sh" "$TAG" "$DOCKERHUB_USER" /tmp/compose.generated.yml > /dev/null
-az webapp create -g "$RG" -p "$PLAN" -n "$APP" \
+az webapp show -g "$RG" -n "$APP" -o none 2>/dev/null || az webapp create -g "$RG" -p "$PLAN" -n "$APP" \
   --multicontainer-config-type compose \
   --multicontainer-config-file /tmp/compose.generated.yml -o none
 
@@ -74,7 +78,7 @@ az webapp log config -g "$RG" -n "$APP" --docker-container-logging filesystem -o
 az webapp update -g "$RG" -n "$APP" --https-only true -o none
 
 echo ">> Identidade gerenciada $IDENTITY para o GitHub Actions (OIDC)"
-az identity create -g "$RG" -n "$IDENTITY" -l "$LOCATION" -o none
+az identity show -g "$RG" -n "$IDENTITY" -o none 2>/dev/null || az identity create -g "$RG" -n "$IDENTITY" -l "$LOCATION" -o none
 CLIENT_ID="$(az identity show -g "$RG" -n "$IDENTITY" --query clientId -o tsv)"
 PRINCIPAL_ID="$(az identity show -g "$RG" -n "$IDENTITY" --query principalId -o tsv)"
 az identity federated-credential create -g "$RG" --identity-name "$IDENTITY" -n github-$GITHUB_ENV \

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cria o cluster K3s da disciplina no Azure (rode no Azure Cloud Shell - Bash):
-#   - 2 VMs Ubuntu pequenas (server B2ats_v2 + agent B1s, 1 GB cada, com 2 GB de swap)
-#     -> tamanhos dos 750 h/mês gratuitos do Azure for Students
+#   - 2 VMs Ubuntu pequenas: server B2als_v2 (4 GB; com 1 GB o control-plane entrava em swap) e agent B2ats_v2
+#     (1 GB, tamanho dos 750 h/mês gratuitos do Azure for Students), ambas com 2 GB de swap
 #   - VNet privada (os nós conversam por IP privado; flannel/VXLAN dentro da VNet)
 #   - NSG liberando só 6443 (API, autenticada por OIDC/RBAC) e 30080 (NodePort do frontend). Sem SSH:
 #     administração via "az vm run-command".
@@ -13,7 +13,7 @@ set -euo pipefail
 RG="${RG:-rg-cinereserve-k8s}"
 LOC="${LOC:-southafricanorth}"   # B-series com capacidade para o Azure for Students
 # Tamanhos tentados em ordem (mais barato primeiro): a capacidade de cada SKU varia por região/momento
-SERVER_SIZES="${SERVER_SIZES:-Standard_B2ats_v2 Standard_B1ms Standard_B2als_v2 Standard_B2s}"
+SERVER_SIZES="${SERVER_SIZES:-Standard_B2als_v2 Standard_B1ms Standard_B2s}"   # server: 4 GB (control-plane + Pods); com 1 GB entrava em swap
 AGENT_SIZES="${AGENT_SIZES:-Standard_B1s Standard_B2ats_v2 Standard_B1ms Standard_B2als_v2}"
 SERVER_IP_PRIV=10.10.0.4
 AGENT_IP_PRIV=10.10.0.5

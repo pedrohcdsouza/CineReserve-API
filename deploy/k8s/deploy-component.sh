@@ -14,6 +14,13 @@ done
 
 echo ">> kubectl apply ($COMP -> $IMAGE)"
 kubectl apply -f "$OUT"
-kubectl -n cinereserve rollout status "deployment/$COMP" --timeout=600s
+# O token OIDC do GitHub vale poucos minutos: espera o rollout em janelas de 4 min, renovando o token
+HERE="$(cd "$(dirname "$0")" && pwd)"
+for i in 1 2 3 4; do
+  if kubectl -n cinereserve rollout status "deployment/$COMP" --timeout=240s; then ok=1; break; fi
+  echo ">> rollout ainda em andamento (janela $i); renovando o token OIDC"
+  [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && bash "$HERE/kubeconfig-oidc.sh" >/dev/null
+done
+[ "${ok:-}" = 1 ] || { kubectl -n cinereserve get pods -o wide; kubectl -n cinereserve get events --sort-by=.lastTimestamp | tail -15; exit 1; }
 kubectl -n cinereserve get deploy,svc -l "app.kubernetes.io/name=$COMP" -o wide
 kubectl -n cinereserve get pods -o wide

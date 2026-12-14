@@ -22,7 +22,7 @@ spec:
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          whenUnsatisfiable: DoNotSchedule   # obrigatório: réplicas em nós diferentes
           labelSelector:
             matchLabels: { app.kubernetes.io/name: frontend }
       containers:

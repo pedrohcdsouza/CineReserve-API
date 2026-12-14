@@ -25,6 +25,7 @@ spec:
           whenUnsatisfiable: DoNotSchedule   # obrigatório: réplicas em nós diferentes
           labelSelector:
             matchLabels: { app.kubernetes.io/name: frontend }
+          matchLabelKeys: [pod-template-hash]   # conta só os Pods da versão nova durante o rolling update
       containers:
         - name: frontend
           image: __IMAGE__

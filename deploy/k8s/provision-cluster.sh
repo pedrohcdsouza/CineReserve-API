@@ -20,22 +20,25 @@ AGENT_IP_PRIV=10.10.0.5
 OIDC_AUDIENCE="${OIDC_AUDIENCE:-cinereserve-k8s}"
 K3S_TOKEN="$(openssl rand -hex 32)"     # segredo de entrada de nós: só vive no custom-data das VMs
 
+# O ARM às vezes ainda não "enxerga" um recurso recém-criado: repete comandos que falham
+retry() { local i; for i in 1 2 3 4 5 6; do "$@" && return 0; echo "   (tentativa $i falhou; repetindo em 15s)" >&2; sleep 15; done; return 1; }
+
 az group show -n "$RG" -o none 2>/dev/null || az group create -n "$RG" -l "$LOC" -o none
 
 echo ">> rede"
-az network nsg create -g "$RG" -n nsg-k8s -o none
-az network nsg rule create -g "$RG" --nsg-name nsg-k8s -n allow-k8s-api --priority 100 \
+retry az network nsg create -g "$RG" -n nsg-k8s -o none
+retry az network nsg rule create -g "$RG" --nsg-name nsg-k8s -n allow-k8s-api --priority 100 \
   --access Allow --protocol Tcp --direction Inbound --destination-port-ranges 6443 -o none
-az network nsg rule create -g "$RG" --nsg-name nsg-k8s -n allow-nodeport-frontend --priority 110 \
+retry az network nsg rule create -g "$RG" --nsg-name nsg-k8s -n allow-nodeport-frontend --priority 110 \
   --access Allow --protocol Tcp --direction Inbound --destination-port-ranges 30080 -o none
-az network vnet create -g "$RG" -n vnet-k8s --address-prefix 10.10.0.0/16 \
+retry az network vnet create -g "$RG" -n vnet-k8s --address-prefix 10.10.0.0/16 \
   --subnet-name nodes --subnet-prefix 10.10.0.0/24 -o none
-az network vnet subnet update -g "$RG" --vnet-name vnet-k8s -n nodes --network-security-group nsg-k8s -o none
+retry az network vnet subnet update -g "$RG" --vnet-name vnet-k8s -n nodes --network-security-group nsg-k8s -o none
 for n in server agent; do
-  az network public-ip show -g "$RG" -n "pip-k8s-$n" -o none 2>/dev/null || az network public-ip create -g "$RG" -n "pip-k8s-$n" --sku Standard --allocation-method Static -o none
+  az network public-ip show -g "$RG" -n "pip-k8s-$n" -o none 2>/dev/null || retry az network public-ip create -g "$RG" -n "pip-k8s-$n" --sku Standard --allocation-method Static -o none
 done
-SERVER_PUB="$(az network public-ip show -g "$RG" -n pip-k8s-server --query ipAddress -o tsv)"
-AGENT_PUB="$(az network public-ip show -g "$RG" -n pip-k8s-agent --query ipAddress -o tsv)"
+SERVER_PUB="$(retry az network public-ip show -g "$RG" -n pip-k8s-server --query ipAddress -o tsv)"
+AGENT_PUB="$(retry az network public-ip show -g "$RG" -n pip-k8s-agent --query ipAddress -o tsv)"
 
 swap='  - [sh, -c, "fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo \"/swapfile none swap sw 0 0\" >> /etc/fstab"]'
 

@@ -1,3 +1,5 @@
+import os
+
 import redis
 from django.conf import settings
 from django.db import connection
@@ -32,6 +34,10 @@ class HealthView(APIView):
 
         healthy = all(value == "ok" for value in checks.values())
         return Response(
-            {"status": "ok" if healthy else "degraded", "checks": checks},
+            {
+                "status": "ok" if healthy else "degraded",
+                "version": os.environ.get("APP_VERSION", "dev"),
+                "checks": checks,
+            },
             status=200 if healthy else 503,
         )

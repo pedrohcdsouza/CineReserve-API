@@ -127,6 +127,7 @@ jobs:
           context: .
           push: true
           tags: ${{ env.API_IMAGE }}:${{ github.ref_name }}
+          build-args: APP_VERSION=${{ github.ref_name }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
 
       - name: Build and push frontend
@@ -165,4 +166,4 @@ jobs:
             "${{ github.ref_name }}" "${{ secrets.DOCKERHUB_USERNAME }}"
 
       - name: Smoke test na URL pública
-        run: bash deploy/azure/smoke-test.sh "https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net" 30
+        run: bash deploy/azure/smoke-test.sh "https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net" 30 "${{ github.ref_name }}"

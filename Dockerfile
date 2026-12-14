@@ -22,11 +22,15 @@ RUN poetry install --only main --no-root --no-ansi
 # ---------- Stage 2: slim runtime image ----------
 FROM python:3.14-slim AS runtime
 
+# Versão (tag vX.Y.Z) exposta em /api/health/ para o pipeline confirmar o que está no ar
+ARG APP_VERSION=dev
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     VIRTUAL_ENV=/opt/venv \
     PATH="/opt/venv/bin:$PATH" \
-    PORT=8000
+    PORT=8000 \
+    APP_VERSION=${APP_VERSION}
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq5 curl \

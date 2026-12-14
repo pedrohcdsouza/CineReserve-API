@@ -63,7 +63,7 @@ create_vm() { # nome "tamanhos" ip_privado pip custom_data
          --admin-username azureuser --generate-ssh-keys --custom-data "$5" -o none 2>/tmp/vm-err.txt; then
       echo "   $1 criada com $size"; return 0
     fi
-    grep -o "SkuNotAvailable\|QuotaExceeded\|OperationNotAllowed" /tmp/vm-err.txt | head -1
+    grep -o "SkuNotAvailable\|QuotaExceeded\|OperationNotAllowed" /tmp/vm-err.txt | head -1 || true
   done
   cat /tmp/vm-err.txt >&2; return 1
 }

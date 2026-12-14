@@ -308,3 +308,11 @@ renderAuth();
 checkHealth();
 loadShowtimes();
 setInterval(checkHealth, 30000);
+
+// Rodapé: versões em execução (frontend = /version.txt gerado no build; backend = /api/health/)
+(function showVersions() {
+  fetch('/version.txt').then(r => (r.ok ? r.text() : 'dev')).catch(() => 'dev')
+    .then(v => { document.getElementById('fe-version').textContent = v.trim(); });
+  fetch('/api/health/').then(r => r.json()).then(h => h.version || 'dev').catch(() => '?')
+    .then(v => { document.getElementById('be-version').textContent = v; });
+})();

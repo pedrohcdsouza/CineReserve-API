@@ -4,6 +4,7 @@
 docs
 deploy
 frontend
+!frontend/public
 e2e
 **/node_modules
 **/__pycache__

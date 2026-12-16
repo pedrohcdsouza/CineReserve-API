@@ -1,4 +1,4 @@
-# Backend: Django REST servido pelo Gunicorn (CMD da imagem), 2 réplicas espalhadas entre os nós.
+# Backend: Nginx (proxy, porta 8080) + Django servido pelo Gunicorn (porta 8000) no mesmo Pod; 2 réplicas espalhadas entre os nós.
 # __IMAGE__ é substituído pelo pipeline pela imagem recém-publicada (ex.: pedrohcdsouza/cinereserve-api:sha-1a2b3c4).
 apiVersion: apps/v1
 kind: Deployment
@@ -25,25 +25,47 @@ spec:
           labelSelector:
             matchLabels: { app.kubernetes.io/name: backend }
           matchLabelKeys: [pod-template-hash]   # conta só os Pods da versão nova durante o rolling update
+      volumes:
+        - name: nginx-conf
+          configMap: { name: backend-nginx }
       containers:
+        # Nginx na frente do Gunicorn (mesmo Pod). O Service "backend" entrega aqui, na porta 8080.
+        - name: nginx
+          image: nginx:1.27-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 8080 }
+          volumeMounts:
+            - { name: nginx-conf, mountPath: /etc/nginx/conf.d, readOnly: true }
+          readinessProbe:
+            httpGet: { path: /nginx-healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /nginx-healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+        # Gunicorn (Django). Só o Nginx do próprio Pod fala com ele, em localhost:8000.
         - name: backend
           image: __IMAGE__
           imagePullPolicy: IfNotPresent
           ports:
-            - { name: http, containerPort: 8000 }
+            - { name: app, containerPort: 8000 }
           envFrom:
             - configMapRef: { name: backend-config }
             - secretRef: { name: backend-secrets }
           readinessProbe:                 # só recebe tráfego com banco e Redis ok
             httpGet:
               path: /api/health/
-              port: http
+              port: app
               httpHeaders: [{ name: Host, value: backend }]
             initialDelaySeconds: 15
             periodSeconds: 10
             timeoutSeconds: 5
           livenessProbe:
-            tcpSocket: { port: http }
+            tcpSocket: { port: app }
             initialDelaySeconds: 90
             periodSeconds: 20
           resources:

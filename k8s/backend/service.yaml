@@ -1,5 +1,6 @@
 # Backend acessível só dentro do cluster (ClusterIP). O frontend chega aqui pelo DNS
 # backend.cinereserve.svc.cluster.local:8000 — sem NodePort, sem IP de Pod.
+# A porta 8000 do Service entrega ao Nginx do Pod (targetPort "http" = 8080), que repassa ao Gunicorn.
 apiVersion: v1
 kind: Service
 metadata:

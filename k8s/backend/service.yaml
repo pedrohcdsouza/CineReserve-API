@@ -1,6 +1,6 @@
-# Backend acessível só dentro do cluster (ClusterIP). O frontend chega aqui pelo DNS
-# backend.cinereserve.svc.cluster.local:8000 — sem NodePort, sem IP de Pod.
-# A porta 8000 do Service entrega ao Nginx do Pod (targetPort "http" = 8080), que repassa ao Gunicorn.
+# Entrada pública da aplicação: NodePort 30080 em todos os nós (http://<IP público do nó>:30080).
+# Entrega ao Nginx do Pod do backend (targetPort "http" = 8080), que serve o site e repassa
+# /api, /admin e /static ao Gunicorn. O Gunicorn (8000) não é exposto pelo Service.
 apiVersion: v1
 kind: Service
 metadata:
@@ -8,7 +8,7 @@ metadata:
   namespace: cinereserve
   labels: { app.kubernetes.io/name: backend, app.kubernetes.io/part-of: cinereserve }
 spec:
-  type: ClusterIP
+  type: NodePort
   selector: { app.kubernetes.io/name: backend }
   ports:
-    - { name: http, port: 8000, targetPort: http }
+    - { name: http, port: 80, targetPort: http, nodePort: 30080 }

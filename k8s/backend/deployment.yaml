@@ -1,5 +1,5 @@
-# Backend: Nginx (proxy, porta 8080) + Django servido pelo Gunicorn (porta 8000) no mesmo Pod; 2 réplicas espalhadas entre os nós.
-# __IMAGE__ é substituído pelo pipeline pela imagem recém-publicada (ex.: pedrohcdsouza/cinereserve-api:sha-1a2b3c4).
+# Backend: Nginx (site + proxy, porta 8080) e Django no Gunicorn (porta 8000) no mesmo Pod; 2 réplicas espalhadas entre os nós.
+# __IMAGE__ e __NGINX_IMAGE__ são substituídos pelo pipeline pelas imagens recém-publicadas (tag sha-<commit>).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -29,9 +29,9 @@ spec:
         - name: nginx-conf
           configMap: { name: backend-nginx }
       containers:
-        # Nginx na frente do Gunicorn (mesmo Pod). O Service "backend" entrega aqui, na porta 8080.
+        # Nginx: entrada pública (Service backend, NodePort 30080). Serve o site e repassa /api ao Gunicorn.
         - name: nginx
-          image: nginx:1.27-alpine
+          image: __NGINX_IMAGE__
           imagePullPolicy: IfNotPresent
           ports:
             - { name: http, containerPort: 8080 }

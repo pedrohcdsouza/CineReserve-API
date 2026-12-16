@@ -1,7 +1,8 @@
 name: K8s backend - CI/CD
 
-# Pipeline da subequipe backend: CI (build + push da imagem) e CD (deploy no cluster K3s).
-# Dispara sozinho a cada commit na main que altere o backend ou seus manifestos.
+# Pipeline do backend: CI (build + push das imagens) e CD (deploy no cluster K3s).
+# O Pod do backend tem dois containers: Nginx (site + proxy, entrada pública) e Gunicorn (Django).
+# Dispara sozinho a cada commit na main que altere o backend, o site ou os manifestos.
 on:
   push:
     branches: [main]
@@ -10,6 +11,7 @@ on:
       - "Dockerfile"
       - "docker/**"
       - "pyproject.toml"
+      - "frontend/public/**"
       - "k8s/backend/**"
       - "deploy/k8s/**"
       - ".github/workflows/k8s-backend.yml"
@@ -21,6 +23,7 @@ concurrency:
 
 env:
   IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/cinereserve-api
+  NGINX_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/cinereserve-nginx
 
 jobs:
   ci:
@@ -34,12 +37,13 @@ jobs:
         id: tag
         run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@v3
-
+      # login antes do buildx: o download da imagem do BuildKit também sai autenticado
       - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
 
       - name: Build e push (${{ env.IMAGE }}:${{ steps.tag.outputs.tag }})
         uses: docker/build-push-action@v6
@@ -47,6 +51,16 @@ jobs:
           context: .
           push: true
           tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+          build-args: APP_VERSION=${{ steps.tag.outputs.tag }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Build e push (${{ env.NGINX_IMAGE }}:${{ steps.tag.outputs.tag }})
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/nginx/Dockerfile
+          push: true
+          tags: ${{ env.NGINX_IMAGE }}:${{ steps.tag.outputs.tag }}
           build-args: APP_VERSION=${{ steps.tag.outputs.tag }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
 
@@ -61,6 +75,7 @@ jobs:
       contents: read
     env:
       IMAGE_REF: ${{ secrets.DOCKERHUB_USERNAME }}/cinereserve-api:${{ needs.ci.outputs.tag }}
+      NGINX_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/cinereserve-nginx:${{ needs.ci.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -69,6 +84,19 @@ jobs:
           K8S_SERVER: ${{ vars.K8S_SERVER }}
           K8S_CA_B64: ${{ vars.K8S_CA_B64 }}
         run: bash deploy/k8s/kubeconfig-oidc.sh
+
+      # O Nginx saiu do frontend: desliga o Deployment antigo do frontend e libera a porta 30080
+      # para o Service do backend. O Role do pipeline não tem "delete"; a remoção final dos
+      # objetos frontend fica para o administrador (ver README). Não faz nada se já foi feito.
+      - name: Desativar o frontend antigo (libera o NodePort 30080)
+        run: |
+          if kubectl -n cinereserve get svc frontend -o jsonpath='{.spec.type}' 2>/dev/null | grep -q NodePort; then
+            kubectl -n cinereserve patch svc frontend --type=json \
+              -p='[{"op":"replace","path":"/spec/type","value":"ClusterIP"},{"op":"replace","path":"/spec/ports","value":[{"name":"http","port":80,"targetPort":"http"}]}]'
+          fi
+          if kubectl -n cinereserve get deploy frontend >/dev/null 2>&1; then
+            kubectl -n cinereserve patch deploy frontend -p '{"spec":{"replicas":0}}'
+          fi
 
       - name: Deploy no Kubernetes (kubectl apply + rollout status)
         env:

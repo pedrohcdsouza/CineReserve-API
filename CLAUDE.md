@@ -51,7 +51,10 @@ Está sendo usado para um **trabalho acadêmico de DevOps** com estes requisitos
 
 - K3s em 2 VMs (`rg-cinereserve-k8s`, `southafricanorth`): `k8s-server` B2als_v2 (4 GB; 1 GB não aguentou) e `k8s-agent` B2ats_v2.
   IPs públicos 4.221.177.44 (server) e 4.221.33.108 (agent); NodePort 30080; API 6443 (OIDC do GitHub + RBAC).
-- Manifestos em `k8s/`; pipelines `k8s-backend.yml`/`k8s-frontend.yml` (tag `sha-<commit>`); scripts em `deploy/k8s/`.
+- Manifestos em `k8s/`; pipeline `k8s-backend.yml` (tag `sha-<commit>`); scripts em `deploy/k8s/`.
+- Desde 16/12/2026 o Nginx fica só no Pod do backend (container `nginx`, imagem `cinereserve-nginx` de `docker/nginx/Dockerfile`,
+  config no ConfigMap `backend-nginx`); Service `backend` é NodePort 30080. Não há mais frontend no cluster (decisão do aluno,
+  mesmo contrariando o enunciado, que pede Nginx no frontend e backend só por ClusterIP).
 - Usa o mesmo PostgreSQL do App Service (banco `cinereserve`). Secret `backend-secrets` criado no bootstrap.
 - Administração sem SSH: `az vm run-command invoke -g rg-cinereserve-k8s -n k8s-server --command-id RunShellScript --scripts '...'`.
 

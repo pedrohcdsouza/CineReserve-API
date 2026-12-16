@@ -8,6 +8,7 @@ OUT="$(mktemp -d)"
 
 for f in "$DIR"/*.yaml; do
   sed -e "s|__IMAGE__|$IMAGE|g" \
+      -e "s|__NGINX_IMAGE__|${NGINX_IMAGE:-}|g" \
       -e "s|__PUBLIC_HOSTS__|${PUBLIC_HOSTS:-}|g" \
       -e "s|__CSRF_ORIGINS__|${CSRF_ORIGINS:-}|g" "$f" > "$OUT/$(basename "$f")"
 done

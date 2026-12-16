@@ -163,10 +163,15 @@ A api está dividida de forma limpa em apps do django:
 ## Kubernetes (K3s no Azure) – Tarefa 5
 
 Cluster K3s com 2 nós (`deploy/k8s/provision-cluster.sh` + `deploy/k8s/bootstrap-remote.sh`, rodados no Azure Cloud Shell).
-Manifestos por componente em `k8s/` (`backend/`: Gunicorn + Service ClusterIP + Redis; `frontend/`: Nginx + Service NodePort 30080).
+Manifestos em `k8s/backend/`: o Pod do backend tem dois containers, **Nginx** (entrega o site de `frontend/public` e faz proxy de
+`/api`, `/admin` e `/static`) e **Gunicorn** (Django). O Service `backend` é NodePort 30080 e entrega ao Nginx; Redis roda no cluster.
+O Nginx saiu do frontend: não há mais Deployment nem pipeline de frontend no cluster.
 
-- **CI/CD por componente:** `.github/workflows/k8s-backend.yml` e `k8s-frontend.yml` — build/push `sha-<commit>` → `kubectl apply`
-  + `rollout status` + `get pods` → verificação da nova versão na URL pública. Disparam sozinhos a cada push que altere o componente.
+- **CI/CD:** `.github/workflows/k8s-backend.yml` — build/push de `cinereserve-api` e `cinereserve-nginx` (`docker/nginx/Dockerfile`)
+  com a tag `sha-<commit>` → `kubectl apply` + `rollout status` + `get pods` → verificação da nova versão na URL pública.
+  Dispara sozinho a cada push que altere o backend, o site (`frontend/public`) ou os manifestos.
+- **Limpeza pendente (administrador):** o pipeline desativa o frontend antigo (0 réplicas, Service sem NodePort), mas o Role dele
+  não pode apagar objetos. Para remover: `k3s kubectl -n cinereserve delete deploy/frontend svc/frontend` (via `az vm run-command`).
 - **Acesso ao cluster sem segredo guardado:** token OIDC do GitHub Actions aceito pelo kube-apiserver; RBAC (`k8s/rbac.yaml`)
   restrito ao namespace `cinereserve`. Variables do repositório: `K8S_SERVER`, `K8S_CA_B64`, `K8S_PUBLIC_IP`, `K8S_PUBLIC_HOSTS`, `K8S_CSRF_ORIGINS`.
 - App: http://4.221.177.44:30080 · Evidências e relatório: `docs/tarefa5-k8s/`.

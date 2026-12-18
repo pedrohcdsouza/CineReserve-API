@@ -1,0 +1,3 @@
+# Contexto de build da imagem: só o Dockerfile, o template e os snippets
+certs
+ssl.conf.template

@@ -2,10 +2,11 @@
 # Implanta os 3 containers no Azure App Service como "sidecars" (substituto do modo Docker Compose,
 # que a Microsoft está aposentando e que não subiu nesta assinatura).
 #
-#   frontend (Nginx, principal, porta 80)  ── proxy /api ──► backend (gunicorn, localhost:8000)
+#   nginx (proxy, principal, porta 80)  ── proxy ──► backend (gunicorn, localhost:8000)
 #                                                             └──► redis (localhost:6379)
 #
-# Todos compartilham a mesma rede (localhost); só o frontend recebe tráfego público.
+# Todos compartilham a mesma rede (localhost); só o nginx recebe tráfego público.
+# A aplicação é só a API: a raiz / abre a documentação (/api/doc/).
 # Os segredos continuam nas "Configurações de aplicativo" e são referenciados pelo nome
 # (o valor nunca aparece aqui nem no GitHub).
 #
@@ -39,7 +40,16 @@ put_container() { # nome imagem porta is_main env_json
     --body "{\"properties\":{\"image\":\"$2\",\"targetPort\":\"$3\",\"isMain\":$4,\"authType\":\"Anonymous\",\"environmentVariables\":$5}}"
 }
 
-put_container frontend "docker.io/$DOCKERHUB_USER/cinereserve-frontend:$TAG" 80 true \
+# O container principal se chamava "frontend" (quando havia site); remove se ainda existir,
+# senão o App Service fica com dois containers principais.
+if az rest --method get -o none \
+     --url "https://management.azure.com${SITE_ID}/sitecontainers/frontend?api-version=$API" 2>/dev/null; then
+  echo ">> removendo o container antigo frontend"
+  az rest --method delete -o none \
+    --url "https://management.azure.com${SITE_ID}/sitecontainers/frontend?api-version=$API"
+fi
+
+put_container nginx "docker.io/$DOCKERHUB_USER/cinereserve-nginx:$TAG" 80 true \
   "$(env_refs BACKEND_HOST)"
 
 put_container backend "docker.io/$DOCKERHUB_USER/cinereserve-api:$TAG" 8000 false \

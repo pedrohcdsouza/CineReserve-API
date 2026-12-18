@@ -3,8 +3,7 @@
 .env
 docs
 deploy
-frontend
-!frontend/public
+docker/nginx
 e2e
 **/node_modules
 **/__pycache__

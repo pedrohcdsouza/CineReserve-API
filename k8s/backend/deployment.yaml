@@ -1,4 +1,4 @@
-# Backend: Nginx (site + proxy, porta 8080) e Django no Gunicorn (porta 8000) no mesmo Pod; 2 réplicas espalhadas entre os nós.
+# Backend: Nginx (proxy reverso, porta 80) e Django no Gunicorn (porta 8000) no mesmo Pod; 2 réplicas espalhadas entre os nós.
 # __IMAGE__ e __NGINX_IMAGE__ são substituídos pelo pipeline pelas imagens recém-publicadas (tag sha-<commit>).
 apiVersion: apps/v1
 kind: Deployment
@@ -25,23 +25,21 @@ spec:
           labelSelector:
             matchLabels: { app.kubernetes.io/name: backend }
           matchLabelKeys: [pod-template-hash]   # conta só os Pods da versão nova durante o rolling update
-      volumes:
-        - name: nginx-conf
-          configMap: { name: backend-nginx }
       containers:
-        # Nginx: entrada pública (Service backend, NodePort 30080). Serve o site e repassa /api ao Gunicorn.
+        # Nginx: entrada pública (Service backend, NodePort 30080). Só proxy reverso para o Gunicorn;
+        # a raiz / abre a documentação da API (/api/doc/). Mesma imagem do compose e do App Service.
         - name: nginx
           image: __NGINX_IMAGE__
           imagePullPolicy: IfNotPresent
           ports:
-            - { name: http, containerPort: 8080 }
-          volumeMounts:
-            - { name: nginx-conf, mountPath: /etc/nginx/conf.d, readOnly: true }
+            - { name: http, containerPort: 80 }
+          env:
+            - { name: BACKEND_HOST, value: "127.0.0.1:8000" }   # mesmo Pod: os containers compartilham a rede
           readinessProbe:
-            httpGet: { path: /nginx-healthz, port: http }
+            httpGet: { path: /healthz, port: http }
             periodSeconds: 10
           livenessProbe:
-            httpGet: { path: /nginx-healthz, port: http }
+            httpGet: { path: /healthz, port: http }
             initialDelaySeconds: 10
             periodSeconds: 20
           resources:

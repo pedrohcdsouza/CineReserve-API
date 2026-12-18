@@ -31,17 +31,3 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: cinereserve-deployer
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: github-frontend-pipeline
-  namespace: cinereserve
-subjects:
-  - apiGroup: rbac.authorization.k8s.io
-    kind: User
-    name: "github:repo:pedrohcdsouza/CineReserve-API:environment:k8s-frontend"
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: cinereserve-deployer

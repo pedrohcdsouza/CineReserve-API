@@ -3,7 +3,7 @@
 #   1. Resource Group
 #   2. App Service Plan Linux B1 (o F1 gratuito não sustenta os 3 containers: worker fica 503)
 #   3. Azure Database for PostgreSQL - Flexible Server (B1ms) + banco
-#   4. Web App for Containers: frontend principal + backend/redis sidecars (deploy-sidecars.sh)
+#   4. Web App for Containers: nginx (proxy) principal + backend/redis sidecars (deploy-sidecars.sh)
 #   5. Configurações de aplicativo (variáveis sensíveis)
 #   6. Identidade gerenciada + credencial federada (OIDC) para o GitHub Actions fazer o deploy
 #      sem nenhuma senha guardada no GitHub

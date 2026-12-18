@@ -3,7 +3,7 @@
 #   - 2 VMs Ubuntu pequenas: server B2als_v2 (4 GB; com 1 GB o control-plane entrava em swap) e agent B2ats_v2
 #     (1 GB, tamanho dos 750 h/mês gratuitos do Azure for Students), ambas com 2 GB de swap
 #   - VNet privada (os nós conversam por IP privado; flannel/VXLAN dentro da VNet)
-#   - NSG liberando só 6443 (API, autenticada por OIDC/RBAC) e 30080 (NodePort do frontend). Sem SSH:
+#   - NSG liberando só 6443 (API, autenticada por OIDC/RBAC) e 30080 (NodePort do backend; o nome da regra é antigo e foi mantido). Sem SSH:
 #     administração via "az vm run-command".
 #   - kube-apiserver aceitando tokens OIDC do GitHub Actions (sem kubeconfig/token guardado em lugar nenhum)
 #

@@ -1,6 +1,6 @@
 # Entrada pública da aplicação: NodePort 30080 em todos os nós (http://<IP público do nó>:30080).
-# Entrega ao Nginx do Pod do backend (targetPort "http" = 8080), que serve o site e repassa
-# /api, /admin e /static ao Gunicorn. O Gunicorn (8000) não é exposto pelo Service.
+# Entrega ao Nginx do Pod do backend (targetPort "http" = 80), proxy reverso do Gunicorn
+# (a raiz / abre a documentação /api/doc/). O Gunicorn (8000) não é exposto pelo Service.
 apiVersion: v1
 kind: Service
 metadata:

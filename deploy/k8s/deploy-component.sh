@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CD de um componente: aplica os manifestos versionados em k8s/<componente>/ com a imagem
-# produzida no CI e espera o rollout. Uso: deploy-component.sh <backend|frontend> <imagem:tag>
+# produzida no CI e espera o rollout. Uso: deploy-component.sh backend <imagem:tag>
 set -euo pipefail
 COMP="${1:?componente}"; IMAGE="${2:?imagem:tag}"
 DIR="$(cd "$(dirname "$0")/../../k8s/$COMP" && pwd)"

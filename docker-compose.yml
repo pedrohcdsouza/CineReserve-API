@@ -1,6 +1,6 @@
 # CineReserve - ambiente local "como em produção"
-#   bash frontend/certs/generate-cert.sh         -> certificado autoassinado para o HTTPS (1x)
-#   docker compose up -d --build                 -> frontend (nginx) + backend + db + redis + celery
+#   bash docker/nginx/certs/generate-cert.sh     -> certificado autoassinado para o HTTPS (1x)
+#   docker compose up -d --build                 -> nginx (proxy) + backend + db + redis + celery
 #   docker compose --profile monitoring up -d    -> + flower
 #   docker compose --profile e2e run --rm e2e    -> teste ponta a ponta (Playwright)
 name: cinereserve
@@ -11,19 +11,19 @@ x-backend-image: &backend-image
   restart: unless-stopped
 
 services:
-  # ---------- Proxy reverso + frontend + HTTPS (único serviço exposto) ----------
-  frontend:
-    build: ./frontend
-    image: ${DOCKERHUB_USER:-pedrohcdsouza}/cinereserve-frontend:${IMAGE_TAG:-v1.0.0}
+  # ---------- Proxy reverso + HTTPS (único serviço exposto; / abre a documentação da API) ----------
+  nginx:
+    build: ./docker/nginx
+    image: ${DOCKERHUB_USER:-pedrohcdsouza}/cinereserve-nginx:${IMAGE_TAG:-v1.0.0}
     environment:
       BACKEND_HOST: backend:8000
       HTTPS_PUBLIC_PORT: ${HTTPS_PORT:-8443}
     ports:
-      - "${FRONTEND_PORT:-8080}:8080"   # HTTP -> redireciona para HTTPS
-      - "${HTTPS_PORT:-8443}:443"       # HTTPS (certificado de frontend/certs/generate-cert.sh)
+      - "${HTTP_PORT:-8080}:8080"         # HTTP -> redireciona para HTTPS
+      - "${HTTPS_PORT:-8443}:443"       # HTTPS (certificado de docker/nginx/certs/generate-cert.sh)
     volumes:
-      - ./frontend/nginx/ssl.conf.template:/etc/nginx/templates/ssl.conf.template:ro
-      - ./frontend/certs:/etc/nginx/certs:ro
+      - ./docker/nginx/ssl.conf.template:/etc/nginx/templates/ssl.conf.template:ro
+      - ./docker/nginx/certs:/etc/nginx/certs:ro
     depends_on:
       backend:
         condition: service_healthy
@@ -109,18 +109,18 @@ services:
     networks: [internal]
     restart: unless-stopped
 
-  # ---------- Teste ponta a ponta (frontend -> proxy -> backend -> db/redis) ----------
+  # ---------- Teste ponta a ponta (cliente -> nginx -> backend -> db/redis) ----------
   e2e:
     profiles: [e2e]
     build: ./e2e
     environment:
-      BASE_URL: https://frontend         # sob HTTPS (certificado autoassinado)
-      HTTP_URL: http://frontend:8080     # para testar o redirect HTTP -> HTTPS
+      BASE_URL: https://nginx            # sob HTTPS (certificado autoassinado)
+      HTTP_URL: http://nginx:8080        # para testar o redirect HTTP -> HTTPS
       CI: "true"
     volumes:
       - ./e2e/playwright-report:/e2e/playwright-report
     depends_on:
-      frontend:
+      nginx:
         condition: service_healthy
     networks: [edge]
 
@@ -129,6 +129,6 @@ volumes:
   redis_data:
 
 networks:
-  edge:         # frontend/proxy <-> backend
+  edge:         # nginx (proxy) <-> backend
   internal:     # backend <-> db/redis/celery (sem acesso externo)
     internal: true

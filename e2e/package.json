@@ -1,7 +1,7 @@
 {
   "name": "cinereserve-e2e",
   "private": true,
-  "description": "Teste ponta a ponta: navegador -> Nginx (frontend/proxy) -> Django API -> PostgreSQL/Redis",
+  "description": "Teste ponta a ponta: cliente -> Nginx (proxy reverso) -> Django API -> PostgreSQL/Redis",
   "scripts": {
     "test": "playwright test",
     "test:azure": "playwright test --grep @smoke"

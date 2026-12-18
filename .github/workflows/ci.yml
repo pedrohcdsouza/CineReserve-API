@@ -10,7 +10,7 @@ on:
 
 env:
   API_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/cinereserve-api
-  FRONTEND_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/cinereserve-frontend
+  NGINX_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/cinereserve-nginx
 
 jobs:
   test:
@@ -74,7 +74,7 @@ jobs:
         run: poetry run pytest
 
   e2e:
-    # Sobe a stack inteira (frontend/nginx + backend + db + redis) e roda o Playwright
+    # Sobe a stack inteira (nginx + backend + db + redis) e roda o Playwright
     needs: test
     runs-on: ubuntu-latest
     env:
@@ -87,7 +87,7 @@ jobs:
         run: cp .env.example .env
 
       - name: Generate self-signed certificate (HTTPS local)
-        run: bash frontend/certs/generate-cert.sh
+        run: bash docker/nginx/certs/generate-cert.sh
 
       - name: Build and start stack
         run: docker compose up -d --build --wait --wait-timeout 180
@@ -134,12 +134,12 @@ jobs:
           build-args: APP_VERSION=${{ github.ref_name }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
 
-      - name: Build and push frontend
+      - name: Build and push nginx (proxy reverso)
         uses: docker/build-push-action@v6
         with:
-          context: ./frontend
+          context: ./docker/nginx
           push: true
-          tags: ${{ env.FRONTEND_IMAGE }}:${{ github.ref_name }}
+          tags: ${{ env.NGINX_IMAGE }}:${{ github.ref_name }}
           build-args: APP_VERSION=${{ github.ref_name }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
 
@@ -164,7 +164,7 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Implantar no App Service (frontend principal + backend/redis sidecars)
+      - name: Implantar no App Service (nginx principal + backend/redis sidecars)
         run: |
           bash deploy/azure/deploy-sidecars.sh \
             "${{ vars.AZURE_RESOURCE_GROUP }}" "${{ vars.AZURE_WEBAPP_NAME }}" \

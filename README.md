@@ -29,7 +29,7 @@ Este projeto implementa 7 casos de uso principais solicitados na construção do
 ## 🛠️ Tecnologias Utilizadas
 
 - **Backend:** Python 3.14, Django + Django REST Framework, JWT, gunicorn, whitenoise
-- **Frontend:** HTML/CSS/JS puro servido por **Nginx**, que também é o **proxy reverso** da API
+- **Proxy reverso:** **Nginx** na frente do Gunicorn (HTTPS local). Não há frontend: a aplicação é só a API, e a raiz `/` abre a documentação (`/api/doc/`)
 - **Banco de Dados:** PostgreSQL (volume nomeado local / Azure Database for PostgreSQL)
 - **Cache, Filas & Locks:** Redis + Celery / Celery Beat (Flower opcional)
 - **Testes:** pytest (unitários/integração) e **Playwright** (ponta a ponta)
@@ -40,17 +40,16 @@ Este projeto implementa 7 casos de uso principais solicitados na construção do
 ## 🏗️ Arquitetura
 
 ```
-Navegador ──► frontend (Nginx :80) ──/api──► backend (Django/gunicorn :8000) ──► PostgreSQL
-                    │                                   └──────────────────────► Redis ◄── celery worker/beat
-                    └── "/" HTML/CSS/JS
+Cliente ──► nginx (proxy :80/:443) ──► backend (Django/gunicorn :8000) ──► PostgreSQL
+                                              │  "/" → /api/doc/ (Swagger)  └──► Redis ◄── celery worker/beat
 ```
 
 | Caminho | Conteúdo |
 |---------|----------|
 | `Dockerfile` | Imagem do backend (multi-stage, usuário não-root, gunicorn, HEALTHCHECK) |
-| `frontend/` | SPA + `Dockerfile` do Nginx + `nginx/default.conf.template` (proxy reverso) |
+| `docker/nginx/` | `Dockerfile` do Nginx (só proxy reverso), templates (`BACKEND_HOST`) e certificado local (`certs/`) |
 | `docker-compose.yml` | Stack local de produção (redes isoladas, volume nomeado `db_data`, healthchecks) |
-| `e2e/` | Teste ponta a ponta Playwright (healthcheck frontend ↔ backend) |
+| `e2e/` | Teste ponta a ponta Playwright (proxy ↔ API ↔ banco/Redis) |
 | `deploy/azure/` | Compose do App Service, provisionamento (`provision.sh`) e scripts usados no deploy |
 | `docs/azure-release-pipeline.md` | Alternativa: o mesmo Release no Azure DevOps (não usada) |
 | `.env.example` | Modelo das variáveis sensíveis (copie para `.env`, que não é versionado) |
@@ -65,20 +64,20 @@ Pré-requisito: [Docker Desktop](https://docs.docker.com/get-docker/) com Docker
 git clone https://github.com/pedrohcdsouza/CineReserve-API.git
 cd CineReserve-API
 cp .env.example .env                 # ajuste senhas/SECRET_KEY
-bash frontend/certs/generate-cert.sh # certificado autoassinado (OpenSSL) para o HTTPS
-docker compose up -d --build         # frontend/nginx (HTTPS), backend (gunicorn), db, redis, celery
+bash docker/nginx/certs/generate-cert.sh # certificado autoassinado (OpenSSL) para o HTTPS
+docker compose up -d --build             # nginx (HTTPS), backend (gunicorn), db, redis, celery
 ```
 
-O Nginx termina o TLS (`frontend/nginx/ssl.conf.template`, TLS 1.2/1.3 + HSTS) e repassa ao Gunicorn
+O Nginx termina o TLS (`docker/nginx/ssl.conf.template`, TLS 1.2/1.3 + HSTS) e repassa ao Gunicorn
 em HTTP pela rede interna. `http://localhost:8080` redireciona (301) para `https://localhost:8443`.
 O navegador avisa que o certificado é autoassinado: é esperado no ambiente local (no Azure o
 certificado é emitido por CA).
 
 | Serviço | URL |
 |---------|-----|
-| Aplicação (frontend + proxy) | https://localhost:8443 |
+| Documentação da API (Swagger; a raiz `/` redireciona para cá) | https://localhost:8443/api/doc/ |
 | Saúde da API | https://localhost:8443/api/health/ |
-| Swagger | https://localhost:8443/api/doc/ |
+| Schema OpenAPI | https://localhost:8443/api/schema/ |
 | Admin Django | https://localhost:8443/admin/ (usuário `admin`, senha `ADMIN_PASSWORD`) |
 | Flower (opcional) | `docker compose --profile monitoring up -d` → http://localhost:5555 |
 
@@ -98,16 +97,16 @@ use `docker compose down -v` para apagar).
 poetry install && poetry run pytest
 ```
 
-**Ponta a ponta – healthcheck frontend ↔ backend (Playwright):**
+**Ponta a ponta – healthcheck proxy ↔ API (Playwright):**
 
 ```bash
 docker compose up -d --build --wait
 docker compose --profile e2e run --rm --build e2e
 ```
 
-O teste verifica: `/healthz` do Nginx, `/api/health/` (banco + Redis) via proxy, o badge
-"API online" no frontend, a listagem de sessões vinda do banco e o fluxo completo de cadastro →
-compra (POST) → cancelamento (DELETE). Para rodar contra o Azure:
+O teste verifica: `/healthz` do Nginx, a raiz `/` abrindo o Swagger sob HTTPS, o schema OpenAPI,
+o redirect HTTP → HTTPS, `/api/health/` (banco + Redis) via proxy, a listagem de sessões vinda do banco
+e o fluxo completo pela API: cadastro → login (JWT) → reserva + compra (POST) → cancelamento (DELETE). Para rodar contra o Azure:
 
 ```bash
 cd e2e && npm install && npx playwright install chromium
@@ -122,7 +121,7 @@ As imagens **nunca usam `latest`**. Ao criar uma tag `vX.Y.Z` o GitHub Actions r
 publica:
 
 - `<usuario>/cinereserve-api:vX.Y.Z`
-- `<usuario>/cinereserve-frontend:vX.Y.Z`
+- `<usuario>/cinereserve-nginx:vX.Y.Z` (proxy reverso)
 
 ```bash
 git tag v1.0.0 && git push origin v1.0.0
@@ -140,14 +139,14 @@ Secrets necessários no GitHub: `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN`.
    bash deploy/azure/provision.sh
    ```
    Cria Resource Group, App Service Plan Linux **B1** (o F1 gratuito não aguentou os 3 containers), Web App multi-container
-   (frontend + backend + redis), Azure Database for PostgreSQL (B1ms) e uma identidade gerenciada
+   (nginx + backend + redis), Azure Database for PostgreSQL (B1ms) e uma identidade gerenciada
    com credencial federada (OIDC) para o GitHub Actions. Ao final, imprime os valores abaixo.
 2. **GitHub** (Settings → Secrets and variables → Actions):
    - Secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (+ `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`)
    - Variables: `AZURE_RESOURCE_GROUP`, `AZURE_WEBAPP_NAME`
 3. **Release**: `git tag v1.0.1 && git push origin v1.0.1` → o job `deploy` do workflow aplica o
    compose com a nova tag no App Service, reinicia e roda o smoke test.
-4. **Validação**: `https://<app>.azurewebsites.net` e `https://<app>.azurewebsites.net/api/health/`.
+4. **Validação**: `https://<app>.azurewebsites.net` (abre a documentação `/api/doc/`) e `https://<app>.azurewebsites.net/api/health/`.
 
 ## 📚 Estrutura da API / Apps Principais
 
@@ -163,15 +162,16 @@ A api está dividida de forma limpa em apps do django:
 ## Kubernetes (K3s no Azure) – Tarefa 5
 
 Cluster K3s com 2 nós (`deploy/k8s/provision-cluster.sh` + `deploy/k8s/bootstrap-remote.sh`, rodados no Azure Cloud Shell).
-Manifestos em `k8s/backend/`: o Pod do backend tem dois containers, **Nginx** (entrega o site de `frontend/public` e faz proxy de
-`/api`, `/admin` e `/static`) e **Gunicorn** (Django). O Service `backend` é NodePort 30080 e entrega ao Nginx; Redis roda no cluster.
-O Nginx saiu do frontend: não há mais Deployment nem pipeline de frontend no cluster.
+Manifestos em `k8s/backend/`: o Pod do backend tem dois containers, **Nginx** (proxy reverso; mesma imagem
+do compose e do App Service, com `BACKEND_HOST=127.0.0.1:8000`) e **Gunicorn** (Django). O Service `backend` é NodePort 30080 e
+entrega ao Nginx; Redis roda no cluster. Não há frontend: a raiz `/` abre a documentação da API.
 
-- **CI/CD:** `.github/workflows/k8s-backend.yml` — build/push de `cinereserve-api` e `cinereserve-nginx` (`docker/nginx/Dockerfile`)
+- **CI/CD:** `.github/workflows/k8s-backend.yml` — build/push de `cinereserve-api` e `cinereserve-nginx` (`docker/nginx/`)
   com a tag `sha-<commit>` → `kubectl apply` + `rollout status` + `get pods` → verificação da nova versão na URL pública.
-  Dispara sozinho a cada push que altere o backend, o site (`frontend/public`) ou os manifestos.
-- **Limpeza pendente (administrador):** o pipeline desativa o frontend antigo (0 réplicas, Service sem NodePort), mas o Role dele
-  não pode apagar objetos. Para remover: `k3s kubectl -n cinereserve delete deploy/frontend svc/frontend` (via `az vm run-command`).
+  Dispara sozinho a cada push que altere o backend, o proxy (`docker/`) ou os manifestos.
+- **Limpeza pendente (administrador):** o Role do pipeline não pode apagar objetos. Restos da época em que havia frontend:
+  `k3s kubectl -n cinereserve delete deploy/frontend svc/frontend configmap/backend-nginx rolebinding/github-frontend-pipeline --ignore-not-found`
+  (via `az vm run-command`).
 - **Acesso ao cluster sem segredo guardado:** token OIDC do GitHub Actions aceito pelo kube-apiserver; RBAC (`k8s/rbac.yaml`)
   restrito ao namespace `cinereserve`. Variables do repositório: `K8S_SERVER`, `K8S_CA_B64`, `K8S_PUBLIC_IP`, `K8S_PUBLIC_HOSTS`, `K8S_CSRF_ORIGINS`.
 - App: http://4.221.177.44:30080 · Evidências e relatório: `docs/tarefa5-k8s/`.

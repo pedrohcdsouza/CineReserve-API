@@ -1,8 +1,8 @@
 name: K8s backend - CI/CD
 
 # Pipeline do backend: CI (build + push das imagens) e CD (deploy no cluster K3s).
-# O Pod do backend tem dois containers: Nginx (site + proxy, entrada pública) e Gunicorn (Django).
-# Dispara sozinho a cada commit na main que altere o backend, o site ou os manifestos.
+# O Pod do backend tem dois containers: Nginx (proxy reverso, entrada pública) e Gunicorn (Django).
+# Dispara sozinho a cada commit na main que altere o backend, o proxy ou os manifestos.
 on:
   push:
     branches: [main]
@@ -11,7 +11,6 @@ on:
       - "Dockerfile"
       - "docker/**"
       - "pyproject.toml"
-      - "frontend/public/**"
       - "k8s/backend/**"
       - "deploy/k8s/**"
       - ".github/workflows/k8s-backend.yml"
@@ -57,8 +56,7 @@ jobs:
       - name: Build e push (${{ env.NGINX_IMAGE }}:${{ steps.tag.outputs.tag }})
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: docker/nginx/Dockerfile
+          context: docker/nginx
           push: true
           tags: ${{ env.NGINX_IMAGE }}:${{ steps.tag.outputs.tag }}
           build-args: APP_VERSION=${{ steps.tag.outputs.tag }}
@@ -84,19 +82,6 @@ jobs:
           K8S_SERVER: ${{ vars.K8S_SERVER }}
           K8S_CA_B64: ${{ vars.K8S_CA_B64 }}
         run: bash deploy/k8s/kubeconfig-oidc.sh
-
-      # O Nginx saiu do frontend: desliga o Deployment antigo do frontend e libera a porta 30080
-      # para o Service do backend. O Role do pipeline não tem "delete"; a remoção final dos
-      # objetos frontend fica para o administrador (ver README). Não faz nada se já foi feito.
-      - name: Desativar o frontend antigo (libera o NodePort 30080)
-        run: |
-          if kubectl -n cinereserve get svc frontend -o jsonpath='{.spec.type}' 2>/dev/null | grep -q NodePort; then
-            kubectl -n cinereserve patch svc frontend --type=json \
-              -p='[{"op":"replace","path":"/spec/type","value":"ClusterIP"},{"op":"replace","path":"/spec/ports","value":[{"name":"http","port":80,"targetPort":"http"}]}]'
-          fi
-          if kubectl -n cinereserve get deploy frontend >/dev/null 2>&1; then
-            kubectl -n cinereserve patch deploy frontend -p '{"spec":{"replicas":0}}'
-          fi
 
       - name: Deploy no Kubernetes (kubectl apply + rollout status)
         env:

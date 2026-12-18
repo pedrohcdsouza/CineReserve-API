@@ -6,7 +6,8 @@
 ## O projeto
 
 API Django REST de reserva de ingressos de cinema (JWT, PostgreSQL, Redis para locks de assentos,
-Celery) + frontend estático (HTML/CSS/JS) servido por Nginx, que também é o proxy reverso da API.
+Celery). **Não há frontend** (decisão do aluno, 18/12/2026: o escopo é só a API): o Nginx é só proxy reverso e a
+raiz `/` redireciona (Django) para a documentação Swagger em `/api/doc/`.
 
 Está sendo usado para um **trabalho acadêmico de DevOps** com estes requisitos (resumo do enunciado):
 
@@ -27,8 +28,8 @@ Está sendo usado para um **trabalho acadêmico de DevOps** com estes requisitos
 |---------|---------|
 | `src/` | Django (`core` = settings/urls/`health.py`; apps `accounts`, `movie`, `showtime`, `order`, `theater`, `base`) |
 | `Dockerfile` + `docker/backend-entrypoint.sh` | Imagem do backend: multi-stage, não-root, gunicorn, migrate/seed no start |
-| `frontend/` | SPA (`public/`), `Dockerfile` (nginx:alpine), `nginx/default.conf.template` (proxy; `BACKEND_HOST`) |
-| `docker-compose.yml` | Stack local: frontend, backend, db (volume `db_data`), redis, celery; perfis `monitoring` e `e2e` |
+| `docker/nginx/` | Imagem `cinereserve-nginx` (só proxy; `BACKEND_HOST`), `ssl.conf.template` e `certs/` (HTTPS local) |
+| `docker-compose.yml` | Stack local: nginx, backend, db (volume `db_data`), redis, celery; perfis `monitoring` e `e2e` |
 | `e2e/` | Playwright (`tests/healthcheck.spec.js`); testes `@smoke` rodam também contra o Azure |
 | `.github/workflows/ci.yml` | CI: pytest → E2E com compose → push das imagens só em tag `vX.Y.Z` |
 | `deploy/azure/` | `provision.sh` (infra, idempotente), `deploy-sidecars.sh` (deploy), `smoke-test.sh` |
@@ -38,7 +39,7 @@ Está sendo usado para um **trabalho acadêmico de DevOps** com estes requisitos
 ## Arquitetura de deploy (em produção)
 
 - **Azure App Service** `cinereserve-15443` (plano **B1**, `mexicocentral`; RG `rg-cinereserve`) com **sidecars**:
-  `frontend` (Nginx, principal, :80), `backend` (gunicorn, localhost:8000) e `redis` (localhost:6379).
+  `nginx` (proxy, principal, :80), `backend` (gunicorn, localhost:8000) e `redis` (localhost:6379).
   O modo Docker Compose NÃO sobe nesta assinatura e o F1 não aguenta os 3 containers.
 - **Azure Database for PostgreSQL Flexible** `pg-cinereserve-15443` (B1ms, `centralus`, SSL obrigatório).
 - Segredos nas **Configurações de aplicativo**; os sidecars recebem por referência (`deploy-sidecars.sh`).
@@ -52,18 +53,18 @@ Está sendo usado para um **trabalho acadêmico de DevOps** com estes requisitos
 - K3s em 2 VMs (`rg-cinereserve-k8s`, `southafricanorth`): `k8s-server` B2als_v2 (4 GB; 1 GB não aguentou) e `k8s-agent` B2ats_v2.
   IPs públicos 4.221.177.44 (server) e 4.221.33.108 (agent); NodePort 30080; API 6443 (OIDC do GitHub + RBAC).
 - Manifestos em `k8s/`; pipeline `k8s-backend.yml` (tag `sha-<commit>`); scripts em `deploy/k8s/`.
-- Desde 16/12/2026 o Nginx fica só no Pod do backend (container `nginx`, imagem `cinereserve-nginx` de `docker/nginx/Dockerfile`,
-  config no ConfigMap `backend-nginx`); Service `backend` é NodePort 30080. Não há mais frontend no cluster (decisão do aluno,
-  mesmo contrariando o enunciado, que pede Nginx no frontend e backend só por ClusterIP).
+- O Nginx fica no Pod do backend (container `nginx`, mesma imagem `cinereserve-nginx` de `docker/nginx/`, com
+  `BACKEND_HOST=127.0.0.1:8000`); Service `backend` é NodePort 30080. Não há frontend (decisão do aluno, mesmo
+  contrariando o enunciado, que pede Nginx no frontend e backend só por ClusterIP).
 - Usa o mesmo PostgreSQL do App Service (banco `cinereserve`). Secret `backend-secrets` criado no bootstrap.
 - Administração sem SSH: `az vm run-command invoke -g rg-cinereserve-k8s -n k8s-server --command-id RunShellScript --scripts '...'`.
 
 ## Comandos úteis
 
 ```bash
-cp .env.example .env && bash frontend/certs/generate-cert.sh
-docker compose up -d --build --wait            # app em https://localhost:8443 (8080 redireciona)
-docker compose --profile e2e run --rm --build e2e   # E2E sob HTTPS (6 testes)
+cp .env.example .env && bash docker/nginx/certs/generate-cert.sh
+docker compose up -d --build --wait            # API em https://localhost:8443 (/ → /api/doc/; 8080 redireciona)
+docker compose --profile e2e run --rm --build e2e   # E2E sob HTTPS (7 testes)
 curl -k https://localhost:8443/api/health/        # {"status":"ok","checks":{"database":"ok","redis":"ok"}}
 bash deploy/azure/deploy-sidecars.sh rg-cinereserve cinereserve-15443 v1.0.0 pedrohcdsouza   # deploy manual
 ```

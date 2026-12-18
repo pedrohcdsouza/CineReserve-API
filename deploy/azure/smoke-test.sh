@@ -14,7 +14,7 @@ for i in $(seq 1 "$ATTEMPTS"); do
   if echo "$body" | grep -q '"status":"ok"' \
      && { [ -z "$EXPECTED" ] || echo "$body" | grep -q "\"version\":\"$EXPECTED\""; }; then
     echo "OK ($i): $body"
-    curl -fsS --max-time 15 "$URL/" | grep -q "CineReserve" && echo "Frontend OK"
+    curl -fsSL --max-time 15 "$URL/" | grep -qi "swagger" && echo "Documentação (/ -> /api/doc/) OK"
     exit 0
   fi
   echo "Tentativa $i/$ATTEMPTS: ainda não saudável (${body:-sem resposta}). Aguardando 20s..."

@@ -1,5 +1,5 @@
 # HTTPS local (docker compose). Este arquivo NÃO entra na imagem: o docker-compose.yml o monta em
-# /etc/nginx/templates/, junto com o certificado de frontend/certs/ (gerado por generate-cert.sh).
+# /etc/nginx/templates/, junto com o certificado de docker/nginx/certs/ (gerado por generate-cert.sh).
 # No Azure o TLS termina no front-end do App Service, com certificado emitido por CA.
 
 # HTTP :8080 -> redireciona tudo para HTTPS
@@ -32,14 +32,11 @@ server {
     ssl_session_cache   shared:SSL:10m;
     ssl_session_timeout 1h;
 
-    root /usr/share/nginx/html;
-    index index.html;
-
     client_max_body_size 5m;
     server_tokens off;
 
     gzip on;
-    gzip_types text/css application/javascript application/json image/svg+xml;
+    gzip_types application/json text/css application/javascript;
 
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options "nosniff" always;

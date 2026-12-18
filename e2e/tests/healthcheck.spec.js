@@ -1,22 +1,28 @@
-// Teste ponta a ponta da saúde da conexão frontend <-> backend.
-// Caminho validado: navegador -> Nginx (frontend + proxy reverso) -> Django/gunicorn -> PostgreSQL + Redis
+// Teste ponta a ponta da API (não há frontend: a aplicação é só a API).
+// Caminho validado: cliente HTTP -> Nginx (proxy reverso/HTTPS) -> Django/gunicorn -> PostgreSQL + Redis
 const { test, expect } = require("@playwright/test");
 
-test.describe("Healthcheck frontend <-> backend", () => {
-  test("proxy reverso entrega o frontend @smoke", async ({ request }) => {
+test.describe("Healthcheck proxy <-> API", () => {
+  test("proxy reverso está no ar @smoke", async ({ request }) => {
     const res = await request.get("/healthz");
     expect(res.ok()).toBeTruthy();
-
-    const page = await request.get("/");
-    expect(page.ok()).toBeTruthy();
-    expect(await page.text()).toContain("CineReserve");
   });
 
-  test("aplicação é servida via HTTPS @smoke", async ({ page, baseURL }) => {
+  test("raiz abre a documentação da API (Swagger) via HTTPS @smoke", async ({ page, baseURL }) => {
     expect(baseURL).toMatch(/^https:\/\//);
     const res = await page.goto("/");
     expect(res.ok()).toBeTruthy();
     expect(new URL(page.url()).protocol).toBe("https:");
+    expect(new URL(page.url()).pathname).toBe("/api/doc/");
+    await expect(page.locator("#swagger-ui")).toBeAttached();
+  });
+
+  test("schema OpenAPI é publicado @smoke", async ({ request }) => {
+    const res = await request.get("/api/schema/?format=json");
+    expect(res.ok()).toBeTruthy();
+    const schema = await res.json();
+    expect(schema.openapi).toEqual(expect.any(String));
+    expect(Object.keys(schema.paths)).toContain("/api/health/");
   });
 
   test("HTTP redireciona para HTTPS", async ({ request }) => {
@@ -34,44 +40,52 @@ test.describe("Healthcheck frontend <-> backend", () => {
     expect(body.version).toEqual(expect.any(String));
   });
 
-  test("frontend exibe API online e lista sessões vindas do banco @smoke", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.getByTestId("api-status")).toHaveAttribute("data-state", "ok");
-    await expect(page.getByTestId("api-status")).toHaveText("API online");
-    // sessões são lidas do PostgreSQL pela API (GET /api/showtime/)
-    await expect(page.getByTestId("showtime").first()).toBeVisible();
+  test("sessões são lidas do banco @smoke", async ({ request }) => {
+    const res = await request.get("/api/showtime/");
+    expect(res.ok()).toBeTruthy();
+    const data = await res.json();
+    expect((data.results || data).length).toBeGreaterThan(0);
   });
 
-  test("fluxo completo: cadastro, compra (POST) e cancelamento (DELETE)", async ({ page }) => {
+  test("fluxo completo: cadastro, login, compra (POST) e cancelamento (DELETE)", async ({ request }) => {
     const user = `e2e_${Date.now()}`;
-    await page.goto("/");
+    const password = "SenhaForte#123";
 
-    // cadastro + login (POST /api/auth/register/ e /api/auth/token/)
-    await page.getByText("Não tem conta? Cadastre-se").click();
-    const register = page.getByTestId("register-form");
-    await register.getByPlaceholder("Usuário").fill(user);
-    await register.getByPlaceholder("E-mail").fill(`${user}@example.com`);
-    await register.getByPlaceholder("Senha (mín. 8)").fill("SenhaForte#123");
-    await register.getByRole("button", { name: "Cadastrar" }).click();
-    await expect(page.getByText(`Olá, ${user}`)).toBeVisible();
+    // cadastro + login (JWT)
+    const reg = await request.post("/api/auth/register/", {
+      data: { username: user, email: `${user}@example.com`, password },
+    });
+    expect(reg.status(), await reg.text()).toBe(201);
+    const tok = await request.post("/api/auth/token/", { data: { username: user, password } });
+    expect(tok.ok()).toBeTruthy();
+    const { access } = await tok.json();
+    const auth = { Authorization: `Bearer ${access}` };
 
-    // escolhe a primeira sessão e um assento livre (GET /api/showtime/:id/seats/)
-    await page.getByTestId("showtime").first().click();
-    const seat = page.locator('[data-testid="seats"] button[data-status="AVAILABLE"]').first();
-    await expect(seat).toBeVisible();
-    const seatId = await seat.getAttribute("data-seat-id");
-    await seat.click();
+    // escolhe a primeira sessão e um assento livre
+    const showtimes = await (await request.get("/api/showtime/")).json();
+    const showtimeId = (showtimes.results || showtimes)[0].id;
+    const seatsUrl = `/api/showtime/${showtimeId}/seats/`;
+    const seat = (await (await request.get(seatsUrl)).json()).find((s) => s.status === "AVAILABLE");
+    expect(seat).toBeTruthy();
+    const statusOf = async () =>
+      (await (await request.get(seatsUrl)).json()).find((s) => s.id === seat.id).status;
 
     // reserva (lock no Redis) + checkout transacional (PostgreSQL)
-    await page.getByTestId("buy-btn").click();
-    await expect(page.getByText("Compra confirmada!")).toBeVisible();
-    await expect(page.locator(`[data-seat-id="${seatId}"]`)).toHaveAttribute("data-status", "PURCHASED");
-    const ticket = page.getByTestId("ticket").first();
-    await expect(ticket).toBeVisible();
+    const lock = await request.post(`${seatsUrl}${seat.id}/reserve/`, { headers: auth });
+    expect(lock.ok(), await lock.text()).toBeTruthy();
+    const checkout = await request.post("/api/order/checkout/", {
+      headers: auth,
+      data: { showtime_id: showtimeId, seats: [{ seat_id: seat.id }] },
+    });
+    expect(checkout.ok(), await checkout.text()).toBeTruthy();
+    expect(await statusOf()).toBe("PURCHASED");
 
-    // cancela o pedido (DELETE /api/order/:id/) e o assento volta a ficar livre
-    await ticket.getByRole("button", { name: "Cancelar" }).click();
-    await expect(page.getByText("Pedido cancelado.")).toBeVisible();
-    await expect(page.locator(`[data-seat-id="${seatId}"]`)).toHaveAttribute("data-status", "AVAILABLE");
+    // o pedido aparece em "meus ingressos" e é cancelado; o assento volta a ficar livre
+    const tickets = await (await request.get("/api/order/my-tickets/", { headers: auth })).json();
+    const order = (tickets.results || tickets)[0];
+    expect(order).toBeTruthy();
+    const cancel = await request.delete(`/api/order/${order.id}/`, { headers: auth });
+    expect(cancel.ok(), await cancel.text()).toBeTruthy();
+    expect(await statusOf()).toBe("AVAILABLE");
   });
 });
